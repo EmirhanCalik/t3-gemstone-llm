@@ -63,7 +63,7 @@ Modellerin lisansları sahiplerine aittir (Gemma Terms of Use, Apache 2.0, Llama
 ### 4. Bu repoyu al ve sohbeti aç
 
 ```bash
-git clone <bu reponun adresi> ~/t3-gemstone-llm
+git clone https://github.com/EmirhanCalik/t3-gemstone-llm ~/t3-gemstone-llm
 ~/t3-gemstone-llm/scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf
 ```
 

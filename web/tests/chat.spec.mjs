@@ -69,8 +69,10 @@ test("suggestion sends a request and renders the streamed answer with stats", as
   expect(requests).toHaveLength(1);
   const body = requests[0];
   expect(body.stream).toBe(true);
-  expect(body.max_tokens).toBe(256);
+  expect(body.max_tokens).toBe(384);
+  expect(body).toMatchObject({ temperature: 0.5, top_k: 40, top_p: 0.9, min_p: 0.05 });
   expect(body.messages[0].role).toBe("system");
+  expect(body.messages[0].content).toContain("T3 Gemstone LLM");
   expect(body.messages.at(-1)).toEqual({ role: "user", content: "Edge AI nedir? Üç kısa maddeyle açıkla." });
 });
 
@@ -248,4 +250,37 @@ test("Escape stops a running reply", async ({ page }) => {
   await expect(page.locator("#send")).toHaveText("Durdur");
   await page.keyboard.press("Escape");
   await expect(page.locator(".answer").last()).toContainText("Durduruldu.");
+});
+
+test("an old saved default prompt is replaced by the current default", async ({ page }) => {
+  const requests = await mockServer(page);
+  await open(page, { system: "Kısa ve doğru cevap ver. Cevabı yalnızca kullanıcının yazdığı dilde yaz." });
+  await expect(page.locator("#dot")).toHaveClass(/ok/);
+  const input = page.getByRole("textbox", { name: "Mesaj" });
+  await input.fill("Selam");
+  await input.press("Enter");
+  await expect(page.locator(".answer")).toHaveText("Merhaba!");
+  expect(requests[0].messages[0].content).toContain("T3 Gemstone LLM");
+});
+
+test("a custom system prompt is kept as written", async ({ page }) => {
+  const requests = await mockServer(page);
+  await open(page, { system: "Korsan gibi konuş." });
+  await expect(page.locator("#dot")).toHaveClass(/ok/);
+  const input = page.getByRole("textbox", { name: "Mesaj" });
+  await input.fill("Selam");
+  await input.press("Enter");
+  await expect(page.locator(".answer")).toHaveText("Merhaba!");
+  expect(requests[0].messages[0]).toEqual({ role: "system", content: "Korsan gibi konuş." });
+});
+
+test("{model} in the system prompt becomes the served model name", async ({ page }) => {
+  const requests = await mockServer(page);
+  await open(page, { system: "Modelin {model}." });
+  await expect(page.locator("#dot")).toHaveClass(/ok/);
+  const input = page.getByRole("textbox", { name: "Mesaj" });
+  await input.fill("Selam");
+  await input.press("Enter");
+  await expect(page.locator(".answer")).toHaveText("Merhaba!");
+  expect(requests[0].messages[0].content).toBe("Modelin Qwen3-0.6B-Q4_0.");
 });

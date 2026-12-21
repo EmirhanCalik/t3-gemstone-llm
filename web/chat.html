@@ -63,35 +63,32 @@
   .aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
   .aurora::before, .aurora::after {
     content: ""; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%;
-    filter: blur(60px); opacity: .9;
+    opacity: .9; will-change: transform;
   }
   .aurora::before { background: radial-gradient(circle, var(--glow-a), transparent 65%); top: -25vmax; left: -15vmax; animation: drift-a 38s ease-in-out infinite alternate; }
   .aurora::after { background: radial-gradient(circle, var(--glow-b), transparent 65%); bottom: -30vmax; right: -20vmax; animation: drift-b 46s ease-in-out infinite alternate; }
   @keyframes drift-a { to { transform: translate(18vmax, 12vmax) scale(1.1); } }
   @keyframes drift-b { to { transform: translate(-16vmax, -10vmax) scale(1.15); } }
-  body.busy .aurora::before { animation-duration: 9s; }
-  body.busy .aurora::after { animation-duration: 11s; }
 
   /* Header */
   .bar {
     position: relative; z-index: 2;
     display: flex; align-items: center; gap: 14px;
     padding: 12px clamp(16px, 4vw, 32px);
-    background: color-mix(in srgb, var(--bg) 70%, transparent);
-    backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    border-bottom: 1px solid var(--line); overflow: hidden;
   }
   .bar::after { /* progress sheen while the model works */
-    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 2px;
     background: linear-gradient(90deg, transparent, var(--garnet), var(--amethyst), transparent);
-    background-size: 40% 100%; background-repeat: no-repeat; opacity: 0; transition: opacity .3s;
+    opacity: 0; transform: translateX(-100%); transition: opacity .3s; will-change: transform;
   }
   body.busy .bar::after { opacity: 1; animation: sweep 1.4s linear infinite; }
-  @keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
   .brand .gem { width: 30px; height: 28px; flex: none; }
   body.busy .brand .gem { animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { transform: scale(1.12) rotate(-6deg); filter: drop-shadow(0 0 8px var(--garnet)); } }
+  @keyframes pulse { 50% { transform: scale(1.12) rotate(-6deg); } }
   .brand h1 { margin: 0; white-space: nowrap; font: 600 20px/1 var(--display); letter-spacing: .01em; }
   .status {
     display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
@@ -115,7 +112,7 @@
   .ghost svg { width: 16px; height: 16px; }
 
   /* Conversation */
-  .scroll { overflow-y: auto; scroll-behavior: smooth; }
+  .scroll { overflow-y: auto; overscroll-behavior: contain; }
   .thread { max-width: 780px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 32px) 32px; }
 
   .empty { padding-top: clamp(8px, 6vh, 64px); display: grid; justify-items: start; }
@@ -142,7 +139,6 @@
   .suggestion {
     position: relative; text-align: left; padding: 14px 40px 14px 16px; cursor: pointer; line-height: 1.4;
     background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     transition: transform .25s var(--ease), border-color .25s, box-shadow .25s;
     animation: rise .6s var(--ease) both;
   }
@@ -170,7 +166,6 @@
   .bubble {
     min-width: 0; padding: 14px 18px; border-radius: 6px 18px 18px 18px;
     background: var(--surface); border: 1px solid var(--line);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   .answer { overflow-wrap: anywhere; }
   .answer > :first-child { margin-top: 0; }
@@ -227,7 +222,6 @@
     position: relative; display: flex; align-items: flex-end; gap: 8px;
     background: var(--surface-2); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 18px;
     box-shadow: var(--shadow); transition: border-color .25s, box-shadow .25s;
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   }
   .field:focus-within { border-color: color-mix(in srgb, var(--amethyst) 65%, transparent); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--amethyst) 18%, transparent); }
   .field textarea { flex: 1; border: 0; background: none; resize: none; outline: none; min-height: 28px; max-height: 200px; padding: 7px 0; line-height: 1.5; }
@@ -380,7 +374,7 @@
     </div>
     <label>Sistem istemi
       <textarea id="set-system" spellcheck="false"></textarea>
-      <small>Modelin her sohbette uyduğu talimat. Boş bırakılabilir.</small>
+      <small>Modelin her sohbette uyduğu talimat. <code>{model}</code> yerine sunucudaki model adı yazılır. Boş bırakılabilir.</small>
     </label>
     <p class="server-info" id="server-info"></p>
     <div class="actions">
@@ -462,16 +456,24 @@ function renderMarkdown(src) {
 const servedByBoard = location.protocol.startsWith("http") && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 const DEFAULTS = {
   server: servedByBoard ? location.origin : "http://192.168.137.50:8080",
-  maxTokens: 256,
-  temperature: 0.4,
-  system: "Kısa ve doğru cevap ver. Cevabı yalnızca kullanıcının yazdığı dilde yaz.",
+  maxTokens: 384,
+  temperature: 0.5,
+  // Measured on the O1: a longer prompt made gemma-3-1b greet and hedge in every answer, and naming the
+  // model in it made the model misspell its own name. Keep it short.
+  system: "Sen T3 Gemstone LLM adlı yardımcı asistansın. T3 Gemstone O1 kartında internetsiz çalışıyorsun. " +
+    "Kullanıcının dilinde, tam cümlelerle ve doğrudan cevap ver.",
 };
+/* Earlier default prompts: a browser that saved one of them gets the current default instead. */
+const OLD_SYSTEMS = ["Kısa ve doğru cevap ver. Cevabı yalnızca kullanıcının yazdığı dilde yaz."];
 const STORE = "t3llm.settings";
 const CHAT = "t3llm.chat";
 function loadJson(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
 }
 let settings = { ...DEFAULTS, ...loadJson(STORE, {}) };
+if (OLD_SYSTEMS.includes(settings.system)) settings.system = DEFAULTS.system;
+/** The system prompt with {model} filled in from the server, so it stays true when the model changes. */
+const systemPrompt = () => settings.system.trim().replaceAll("{model}", serverInfo.model || "küçük bir dil modeli");
 const baseUrl = () => settings.server.replace(/\/+$/, "");
 
 /* ---------- Formatting ---------- */
@@ -638,7 +640,7 @@ async function ask() {
   toBottom();
 
   const messages = [];
-  if (settings.system.trim()) messages.push({ role: "system", content: settings.system.trim() });
+  if (settings.system.trim()) messages.push({ role: "system", content: systemPrompt() });
   for (const m of history) messages.push({ role: m.role, content: m.content });
 
   controller = new AbortController();
@@ -647,12 +649,15 @@ async function ask() {
   const t0 = performance.now();
   let first = null, answer = "", timings = null, stopped = false, failed = null;
   const stamps = [];
+  let shown = null;
   const paint = (live) => {
     const now = performance.now() - t0;
     const follow = nearBottom();
-    if (answer) view.answer.innerHTML = renderMarkdown(answer) + (live ? '<span class="caret"></span>' : "");
-    else if (live) view.answer.innerHTML = `<p class="waiting"><span class="facets"><i></i><i></i><i></i></span>${first === null ? "İstem okunuyor" : "Üretiliyor"}</p>`;
-    else view.answer.innerHTML = "";
+    let html;
+    if (answer) html = renderMarkdown(answer) + (live ? '<span class="caret"></span>' : "");
+    else if (live) html = `<p class="waiting"><span class="facets"><i></i><i></i><i></i></span>${first === null ? "İstem okunuyor" : "Üretiliyor"}</p>`;
+    else html = "";
+    if (html !== shown) { view.answer.innerHTML = html; shown = html; }
     drawTrace(view, first === null ? now : first, stamps, now);
     const genMs = first === null ? 0 : now - first;
     const stats = {
@@ -677,6 +682,7 @@ async function ask() {
         messages, stream: true,
         max_tokens: Number(settings.maxTokens) || DEFAULTS.maxTokens,
         temperature: Number(settings.temperature),
+        top_k: 40, top_p: 0.9, min_p: 0.05,
         repeat_penalty: 1.1,
         cache_prompt: true,
       }),

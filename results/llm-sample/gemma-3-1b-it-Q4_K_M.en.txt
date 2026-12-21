@@ -1,0 +1,17 @@
+user
+You are a camera assistant. I give you object detections as JSON. Describe the scene in 2-3 short English sentences. Do not invent anything; use only the objects in the JSON.
+
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]}
+model
+Okay, here’s a description of the scene based solely on the provided JSON:
+
+The image shows a person walking and a car driving past.  A dog is present near the person. 
+
+---
+
+Let me know if you have more JSON data to analyze! [end of text]
+
+
+1.00.840.463 I common_perf_print:        load time =    4572.52 ms
+1.00.840.472 I common_perf_print: prompt eval time =   36513.60 ms /   191 tokens (  191.17 ms per token,     5.23 tokens per second)
+1.00.840.479 I common_perf_print:        eval time =   16590.67 ms /    55 runs   (  301.65 ms per token,     3.32 tokens per second)

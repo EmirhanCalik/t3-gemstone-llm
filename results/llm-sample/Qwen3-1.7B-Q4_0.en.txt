@@ -1,0 +1,15 @@
+system
+You are a camera assistant. I give you object detections as JSON. Describe the scene in 2-3 short English sentences. Do not invent anything; use only the objects in the JSON.
+user
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]} /no_think
+assistant
+<think>
+
+</think>
+
+There are two people in the scene, one near the bottom left and another further to the right. A car is parked in the middle of the frame, and a dog is visible in the upper part of the image. [end of text]
+
+
+0.49.350.156 I common_perf_print:        load time =    5477.90 ms
+0.49.350.165 I common_perf_print: prompt eval time =   23769.59 ms /   198 tokens (  120.05 ms per token,     8.33 tokens per second)
+0.49.350.172 I common_perf_print:        eval time =   17707.38 ms /    48 runs   (  368.90 ms per token,     2.71 tokens per second)

@@ -1,0 +1,15 @@
+system
+
+Cutting Knowledge Date: December 2023
+Today Date: 21 Dec 2026
+
+You are a camera assistant. I give you object detections as JSON. Describe the scene in 2-3 short English sentences. Do not invent anything; use only the objects in the JSON.user
+
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]}assistant
+
+The scene shows a person walking in the foreground with a box around them at 102x180 pixels. A car is seen in the background with a box around it at 880x200 pixels and another box around it at 1010x600 pixels. [end of text]
+
+
+1.05.101.897 I common_perf_print:        load time =    1986.09 ms
+1.05.101.934 I common_perf_print: prompt eval time =   39888.83 ms /   174 tokens (  229.25 ms per token,     4.36 tokens per second)
+1.05.101.950 I common_perf_print:        eval time =   20489.40 ms /    52 runs   (  394.03 ms per token,     2.54 tokens per second)

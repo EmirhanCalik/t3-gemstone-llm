@@ -1,0 +1,13 @@
+system
+Sen bir kamera asistanısın. Sana nesne tespitlerini JSON olarak veririm. Sahneyi 2-3 kısa Türkçe cümleyle anlat. Uydurma; yalnızca JSON'daki nesneleri kullan.
+user
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]}
+assistant
+<think>
+Okay, let's see. The user wants me to present the detected objects in JSON format, but with a brief explanation in Turkish. The response needs to be in Turkish, and the key points should be in the JSON structure. The user mentioned that the image is 1280x720, and the detections are four entries. 
+
+First, I need to make sure I understand the JSON structure correctly. Each detection is an object with label, score, and box. The labels are "person" and "car" and "dog". The scores are 0.91, 0.84
+
+0.55.241.028 I common_perf_print:        load time =   14915.86 ms
+0.55.241.035 I common_perf_print: prompt eval time =   11427.23 ms /   209 tokens (   54.68 ms per token,    18.29 tokens per second)
+0.55.241.042 I common_perf_print:        eval time =   26418.88 ms /   127 runs   (  208.02 ms per token,     4.81 tokens per second)

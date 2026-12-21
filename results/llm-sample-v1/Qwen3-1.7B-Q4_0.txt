@@ -1,0 +1,15 @@
+system
+Sen bir kamera asistanısın. Sana nesne tespitlerini JSON olarak veririm. Sahneyi 2-3 kısa Türkçe cümleyle anlat. Uydurma; yalnızca JSON'daki nesneleri kullan.
+user
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]}
+assistant
+<think>
+Okay, let's see. The user provided a JSON with detection data from a camera. I need to explain the scene in two to three short Turkish sentences using only the data.
+
+First, I'll look at the detections. There are four objects: person, person, car, and dog. The scores are 0.91, 0.84, 0.77, and 0.62 respectively. The boxes are coordinates. 
+
+The first person is at box [102,180,260,640]. Wait, the box coordinates are usually x,
+
+1.40.076.134 I common_perf_print:        load time =   18801.59 ms
+1.40.076.142 I common_perf_print: prompt eval time =   24854.30 ms /   209 tokens (  118.92 ms per token,     8.41 tokens per second)
+1.40.076.149 I common_perf_print:        eval time =   53903.08 ms /   127 runs   (  424.43 ms per token,     2.36 tokens per second)

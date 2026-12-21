@@ -1,0 +1,119 @@
+# O1'de küçük LLM ölçümleri / Small LLMs on the O1
+
+Ölçüm tarihi 2026-12-21. Bütün rakamlar T3 Gemstone O1'de ölçüldü; ham veriler `results/` altında.
+
+## Ortam
+
+| | |
+|---|---|
+| Kart | T3 Gemstone O1 (TI AM67A), 4x Cortex-A53, Ubuntu 24.04, çekirdek 6.12.24-ti PREEMPT_RT |
+| İşlemci özellikleri | `fp asimd aes pmull sha1 sha2 crc32`. dotprod, i8mm, fp16 aritmetiği yok. cpufreq yok (sabit frekans). |
+| Bellek | 2517 MB toplam, ölçüm başında 2138 MB kullanılabilir (Edge AI ayrılmış alanları düşülmüş), swap yok |
+| llama.cpp | commit `f8437be` (2026-12-20), `-mcpu=cortex-a53+nodotprod`, GCC 13.3, yalnız CPU |
+| Ölçüm | `llama-bench -p 128 -n 64 -r 3 -t 4`, tepe bellek `o1evl.peakrss` (ru_maxrss) |
+| Sıcaklık | 70 °C'de başladı, 80-82 °C'ye çıktı (soğutucusuz, `results/llm/env.txt`) |
+
+`pp128`: 128 token istem okuma hızı. `tg64`: 64 token üretim hızı. Peak RSS: dosyadan eşlenen sayfalar dahil
+tepe bellek.
+
+## 1. Hız ve bellek (4 çekirdek)
+
+| Model | Boyut (MB) | pp128 (tok/s) | tg64 (tok/s) | Tepe RSS (MB) |
+|---|---|---|---|---|
+| **Qwen3-0.6B-Q4_0** | 376 | **26,16 ± 0,03** | 6,93 ± 0,19 | 688 |
+| Qwen3-0.6B-Q4_K_M | 391 | 8,94 ± 0,20 | 4,97 ± 0,00 | 472 |
+| Qwen3-0.6B-Q8_0 | 633 | 19,04 ± 0,02 | **8,10 ± 0,00** | 1305 |
+| gemma-3-1b-it-Q4_0 | 715 | 16,25 ± 0,60 | 5,78 ± 0,18 | 1427 |
+| gemma-3-1b-it-Q4_K_M | 800 | 5,24 ± 0,03 | 3,45 ± 0,04 | 1150 |
+| Llama-3.2-1B-Instruct-Q4_K_M | 800 | 4,39 ± 0,01 | 2,61 ± 0,02 | 862 |
+| Qwen3-1.7B-Q4_0 | 1051 | 8,58 ± 0,08 | 3,04 ± 0,04 | 1837 |
+
+- **Q4_K_M bu işlemcide yavaş.** Aynı modelde Q4_0 istemi 2,9-3,1 kat hızlı okuyor, 1,4-1,7 kat hızlı üretiyor.
+- **Q4_0'ın hızı "repack"ten geliyor ama belleği ikiye katlıyor** (bölüm 3).
+- Q8_0 üretimde en hızlı (8,10 tok/s) ama 1,3 GB tutuyor.
+
+## 2. Çekirdek sayısı (Qwen3-0.6B-Q4_0)
+
+| Çekirdek | pp128 (tok/s) | tg64 (tok/s) |
+|---|---|---|
+| 1 | 6,75 ± 0,01 | 2,21 ± 0,00 |
+| 2 | 13,45 ± 0,00 | 3,80 ± 0,00 |
+| 3 | 19,53 ± 0,11 | 5,46 ± 0,01 |
+| 4 | 26,20 ± 0,01 | 6,93 ± 0,17 |
+
+İstem okuma çekirdekle neredeyse doğrusal artıyor (3,9 kat), üretim 3,1 kat. Darboğaz bellek bant genişliği değil,
+işlem gücü. Kamera boru hattı da A53'te iş yapacağı için LLM'e 3 çekirdek verilirse üretim %21 düşer (5,46 tok/s).
+
+## 3. Repack açık/kapalı (Q4_0)
+
+llama.cpp Q4_0 ağırlıklarını yüklerken NEON'a uygun düzene çevirip ayrı bir kopyada tutuyor (`repack`).
+`--repack 0` ile tekrar ölçüldü (`results/llm-norepack`):
+
+| Model | repack | pp128 (tok/s) | tg64 (tok/s) | Tepe RSS (MB) |
+|---|---|---|---|---|
+| Qwen3-0.6B-Q4_0 | açık | 26,16 | 6,93 | 688 |
+| Qwen3-0.6B-Q4_0 | kapalı | 9,78 | 5,33 | 458 |
+| gemma-3-1b-it-Q4_0 | açık | 16,25 | 5,78 | 1427 |
+| gemma-3-1b-it-Q4_0 | kapalı | 6,41 | 3,62 | 759 |
+
+Repack 230 MB (Qwen3-0.6B) ve 668 MB (Gemma) ek bellek karşılığında istemi 2,5-2,7 kat, üretimi 1,3-1,6 kat
+hızlandırıyor. Repack kapalı Q4_0 bile Q4_K_M'den hızlı.
+
+## 4. Uçtan uca örnek: tespit JSON'undan sahne özeti
+
+`scripts/o1_llm_sample.sh`: sistem istemi + 4 tespitli ham JSON (2 kişi, 1 araba, 1 köpek), `--temp 0
+--repeat-penalty 1.1`, en çok 128 token, Qwen3'te `/no_think`. Süre = istem okuma + üretim (model yükleme hariç).
+
+| Model | Dil | İstem (token / s) | Üretim (token / tok/s) | Toplam (s) | Cevap |
+|---|---|---|---|---|---|
+| Qwen3-0.6B-Q4_0 | EN | 198 / 7,9 | 39 / 5,19 | 15,4 | Eksik: tek kişi |
+| Qwen3-0.6B-Q4_0 | TR | 213 / 8,5 | 127 / 4,29 | 38,1 | Bozuk Türkçe, liste, yarıda kesildi |
+| Qwen3-0.6B-Q4_K_M | EN | 198 / 22,3 | 63 / 3,97 | 38,1 | Konumları uydurdu |
+| Qwen3-0.6B-Q4_K_M | TR | 213 / 23,8 | 127 / 3,44 | 60,7 | JSON'u geri yazdı |
+| Qwen3-0.6B-Q8_0 | EN | 198 / 10,7 | 127 / 4,96 | 36,3 | Koordinatları sıraladı, yarıda kesildi |
+| Qwen3-0.6B-Q8_0 | TR | 213 / 11,8 | 127 / 4,69 | 38,9 | "3 tespit", Türkçe-İngilizce karışık |
+| gemma-3-1b-it-Q4_0 | EN | 191 / 12,0 | 60 / 5,65 | 22,6 | Eksik: tek kişi, ön/arka plan uydurma |
+| gemma-3-1b-it-Q4_0 | TR | 197 / 12,1 | 29 / 5,66 | 17,2 | Akıcı ama eksik: "bir kişi" |
+| gemma-3-1b-it-Q4_K_M | EN | 191 / 36,5 | 55 / 3,32 | 53,1 | "Yürüyor, geçiyor" uydurma |
+| gemma-3-1b-it-Q4_K_M | TR | 197 / 38,1 | 40 / 3,37 | 50,0 | Park uydurdu |
+| Llama-3.2-1B-Q4_K_M | EN | 174 / 39,9 | 52 / 2,54 | 60,4 | Yanlış kutular, köpek yok |
+| Llama-3.2-1B-Q4_K_M | TR | 185 / 42,2 | 102 / 2,44 | 84,0 | İstemi tekrar etti |
+| Qwen3-1.7B-Q4_0 | EN | 198 / 23,8 | 48 / 2,71 | 41,5 | Sayılar doğru, köpeğin yeri yanlış |
+| Qwen3-1.7B-Q4_0 | TR | 213 / 25,1 | 83 / 2,44 | 59,1 | Sayılar doğru, küçük uydurma ("kullanıcı") |
+
+- **Ham JSON'dan sayma ve konum çıkarma 1B ve altı modellerde güvenilmez.** Sayıları doğru veren tek model
+  Qwen3-1.7B; o da 41-59 s sürüyor ve 1,8 GB tutuyor.
+- **Süreyi istem belirliyor.** 200 tokenlık JSON istemi en hızlı modelde bile 8 s.
+- Örnekteki üretim hızı, llama-bench'tekinden düşük (Qwen3-0.6B-Q4_0: 4,3-5,2'ye karşı 6,9 tok/s). Olası
+  sebepler: 200 tokenlık bağlam, örnekleme yükü, ısınma. Ayrıştırılmadı.
+- Düşünme kapatma: `llama-completion` `-rea off`'u sohbet şablonuna geçirmiyor (`enable_thinking` yalnız
+  server/cli'de); Qwen3 `-rea off` ile İngilizce `<think>` bloğu üretti (`results/llm-sample-v1`). `/no_think`
+  çalışıyor.
+
+## Karar
+
+**Varsayılan model: Qwen3-0.6B-Q4_0, repack açık, 4 çekirdek.**
+
+- En hızlı istem okuma (26 tok/s) ve hızlı üretim (6,9 tok/s), 688 MB. Görüntü tarafına ~1,4 GB kalıyor.
+- İngilizcesi kabul edilebilir; Türkçesi zayıf.
+
+**Tasarım değişikliği:** LLM'e ham JSON verilmeyecek. Sayım, konum (sol/orta/sağ, yakın/uzak) ve güven Python'da
+kesin olarak hesaplanacak; LLM yalnızca bu kısa olgu listesini cümleye çevirecek ve soruları cevaplayacak.
+Bu hem uydurmayı azaltır hem istemi ~200'den ~60 tokena indirir (Qwen3-0.6B-Q4_0'da ~8 s yerine ~2-3 s,
+tahmin; ölçülecek). Olgu listesinden kalıp tabanlı bir özet de üretilecek; LLM yanlış ya da yavaş kalırsa
+bu kullanılır.
+
+**Türkçe için yedek: gemma-3-1b-it-Q4_0.** Türkçesi en akıcı olan model, ama repack açıkken 1427 MB. Olgu
+listesi istemiyle iki model yeniden karşılaştırılacak (adım 4); Türkçe kalite farkı büyükse Gemma'ya geçilir.
+
+Elenenler: Q4_K_M sürümleri (yavaş), Llama-3.2-1B (Türkçe ve İngilizce bozuk, en yavaş), Qwen3-1.7B (en doğru
+ama 2,4-3 tok/s ve 1,8 GB; görüntü modeliyle birlikte belleğe sığmaz).
+
+## Summary (EN)
+
+Measured on the O1 (4x Cortex-A53, no dotprod), llama.cpp `f8437be`. Q4_0 with llama.cpp's repack is 2.9-3.1x
+faster at prompt processing than Q4_K_M, at the cost of a second weight copy (+230 MB for Qwen3-0.6B). Speed
+scales almost linearly with cores (compute bound). Given raw detection JSON, no model at or below 1B counted
+the objects correctly; Qwen3-1.7B did, but needs 41-59 s and 1.8 GB. Decision: Qwen3-0.6B-Q4_0 (26 tok/s
+prompt, 6.9 tok/s generation, 688 MB) fed with facts precomputed in Python (counts, positions) instead of raw
+JSON, with a template-based fallback; gemma-3-1b-it-Q4_0 is the Turkish-quality alternative to re-test.

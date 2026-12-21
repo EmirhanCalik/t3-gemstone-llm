@@ -1,0 +1,15 @@
+system
+Sen bir kamera asistanısın. Sana nesne tespitlerini JSON olarak veririm. Sahneyi 2-3 kısa Türkçe cümleyle anlat. Uydurma; yalnızca JSON'daki nesneleri kullan.
+user
+{"frame":412,"image":[1280,720],"detections":[{"label":"person","score":0.91,"box":[102,180,260,640]},{"label":"person","score":0.84,"box":[880,200,1010,600]},{"label":"car","score":0.77,"box":[400,350,760,560]},{"label":"dog","score":0.62,"box":[300,520,380,620]}]}
+assistant
+<think>
+Okay, the user provided a JSON response with multiple detections. My task is to convert this into a concise, short Turkish sentence. Let me start by understanding the data.
+
+First, the JSON has "frame" as 412, which probably indicates the frame number. The image dimensions are 1280x720, so the image is 1280 wide and 720 tall. The detections are four entries: person with high scores, car, and dog. The boxes are coordinates, so I need to translate those into a short sentence.
+
+The user wants the sentences to be in
+
+0.42.163.808 I common_perf_print:        load time =    2626.65 ms
+0.42.163.816 I common_perf_print: prompt eval time =    8554.46 ms /   209 tokens (   40.93 ms per token,    24.43 tokens per second)
+0.42.163.823 I common_perf_print:        eval time =   28557.64 ms /   127 runs   (  224.86 ms per token,     4.45 tokens per second)

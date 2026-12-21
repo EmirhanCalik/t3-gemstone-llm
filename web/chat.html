@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O1 LLM sohbet</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg:#f6f6f4; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#deded8; --accent:#2f6f4e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151614; --fg:#e8e8e3; --muted:#9a9a93; --card:#1e201d; --line:#33352f; --accent:#7cc39a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; height:100vh; }
+  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  header input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
+  #server { width:240px; } #maxtok { width:70px; }
+  #status { color:var(--muted); font-size:13px; }
+  details { padding:8px 16px; border-bottom:1px solid var(--line); }
+  details textarea { width:100%; height:70px; margin-top:6px; }
+  main { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:780px; padding:10px 14px; border-radius:10px; background:var(--card); border:1px solid var(--line); white-space:pre-wrap; }
+  .user { align-self:flex-end; border-color:var(--accent); }
+  .meta { font-size:12px; color:var(--muted); margin-top:6px; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); }
+  textarea { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); resize:vertical; }
+  #input { flex:1; height:56px; }
+  button { font:inherit; padding:0 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.secondary { background:transparent; color:var(--fg); border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>O1 LLM sohbet</h1>
+  <label>Sunucu <input id="server" value="http://192.168.137.50:8080"></label>
+  <label>En çok token <input id="maxtok" type="number" min="1" max="1024" value="128"></label>
+  <span id="status">bağlantı denenmedi</span>
+</header>
+<details>
+  <summary>Sistem istemi (isteğe bağlı)</summary>
+  <textarea id="system" placeholder="Örn: Kısa ve Türkçe cevap ver."></textarea>
+</details>
+<main id="log"></main>
+<form id="form">
+  <textarea id="input" placeholder="Mesaj yaz, Enter ile gönder (Shift+Enter yeni satır)"></textarea>
+  <button id="send" type="submit">Gönder</button>
+  <button id="stop" class="secondary" type="button" disabled>Durdur</button>
+  <button id="clear" class="secondary" type="button">Temizle</button>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+const history = [];
+let controller = null;
+
+function addMsg(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.textContent = text;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+async function checkHealth() {
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/health");
+    const j = await r.json();
+    $("status").textContent = j.status === "ok" ? "sunucu hazır" : "sunucu: " + JSON.stringify(j);
+  } catch (e) {
+    $("status").textContent = "sunucuya ulaşılamadı";
+  }
+}
+
+async function send(text) {
+  history.push({ role: "user", content: text });
+  addMsg("user", text);
+  const out = addMsg("assistant", "");
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  out.after(meta);
+
+  const messages = [];
+  const sys = $("system").value.trim();
+  if (sys) messages.push({ role: "system", content: sys });
+  messages.push(...history);
+
+  controller = new AbortController();
+  $("send").disabled = true; $("stop").disabled = false;
+  $("status").textContent = "istem okunuyor...";
+  const t0 = performance.now();
+  let first = null, answer = "", timings = null;
+  try {
+    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages, stream: true, max_tokens: Number($("maxtok").value) || 128 }),
+      signal: controller.signal,
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status + ": " + (await r.text()));
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        const j = JSON.parse(data);
+        if (j.timings) timings = j.timings;
+        const delta = j.choices && j.choices[0] && j.choices[0].delta;
+        if (delta && delta.content) {
+          if (first === null) { first = performance.now(); $("status").textContent = "üretiliyor..."; }
+          answer += delta.content;
+          out.textContent = answer;
+          $("log").scrollTop = $("log").scrollHeight;
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") out.textContent = answer + "\n[hata] " + e.message;
+  } finally {
+    controller = null;
+    $("send").disabled = false; $("stop").disabled = true;
+    $("status").textContent = "sunucu hazır";
+  }
+  history.push({ role: "assistant", content: answer });
+  const total = ((performance.now() - t0) / 1000).toFixed(1);
+  const ttft = first === null ? "-" : ((first - t0) / 1000).toFixed(1);
+  let m = `ilk token ${ttft} s, toplam ${total} s`;
+  if (timings) {
+    m += ` · istem ${timings.prompt_n} token, ${timings.prompt_per_second.toFixed(1)} tok/s`;
+    m += ` · üretim ${timings.predicted_n} token, ${timings.predicted_per_second.toFixed(2)} tok/s`;
+  }
+  meta.textContent = m;
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("input").value.trim();
+  if (!text || controller) return;
+  $("input").value = "";
+  send(text);
+});
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+});
+$("stop").addEventListener("click", () => controller && controller.abort());
+$("clear").addEventListener("click", () => { history.length = 0; $("log").innerHTML = ""; });
+$("server").addEventListener("change", checkHealth);
+checkHealth();
+</script>
+</body>
+</html>

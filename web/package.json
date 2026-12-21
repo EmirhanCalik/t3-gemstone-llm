@@ -1,0 +1,11 @@
+{
+  "name": "t3-gemstone-llm-web",
+  "private": true,
+  "description": "End-to-end tests for web/chat.html",
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}

@@ -13,3 +13,8 @@ results/**/*.log
 CLAUDE.md
 .claude/
 notes/
+
+# web e2e
+web/node_modules/
+web/test-results/
+web/playwright-report/

@@ -2,101 +2,687 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>O1 LLM sohbet</title>
-<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0e1019">
+<title>T3 Gemstone LLM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e0456a'/%3E%3Cstop offset='1' stop-color='%238b6cf0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M35 20h50l30 25-55 60L5 45z' fill='url(%23g)'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; --bg:#f6f6f4; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#deded8; --accent:#2f6f4e; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#151614; --fg:#e8e8e3; --muted:#9a9a93; --card:#1e201d; --line:#33352f; --accent:#7cc39a; } }
+  :root {
+    --bg: #0e1019;
+    --bg-2: #141726;
+    --surface: rgb(255 255 255 / .045);
+    --surface-2: rgb(255 255 255 / .08);
+    --line: rgb(255 255 255 / .09);
+    --ink: #ecebf3;
+    --muted: #9b9db0;
+    --garnet: #e8517a;
+    --amethyst: #9b7cf6;
+    --malachite: #3ccf9e;
+    --amber: #f0a54a;
+    --gem: linear-gradient(135deg, var(--garnet), var(--amethyst));
+    --btn: linear-gradient(135deg, #b8264f, #6a4bd6);
+    --glow-a: rgb(232 81 122 / .22);
+    --glow-b: rgb(139 108 240 / .20);
+    --shadow: 0 18px 50px -20px rgb(0 0 0 / .6);
+    --display: "Bahnschrift", "DIN Alternate", "DIN 2014", "Arial Narrow", sans-serif;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --code: "Cascadia Mono", "Consolas", "SF Mono", ui-monospace, monospace;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f3f8;
+      --bg-2: #ecebf3;
+      --surface: rgb(255 255 255 / .72);
+      --surface-2: rgb(255 255 255 / .95);
+      --line: rgb(30 25 60 / .10);
+      --ink: #1b1b2b;
+      --muted: #5e6075;
+      --garnet: #b4204a;
+      --amethyst: #6a4bd6;
+      --malachite: #1f9a74;
+      --amber: #b0650f;
+      --glow-a: rgb(232 81 122 / .16);
+      --glow-b: rgb(139 108 240 / .16);
+      --shadow: 0 18px 50px -24px rgb(40 30 80 / .35);
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; height:100vh; }
-  header { padding:10px 16px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0 8px 0 0; }
-  header input { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); }
-  #server { width:240px; } #maxtok { width:70px; }
-  #status { color:var(--muted); font-size:13px; }
-  details { padding:8px 16px; border-bottom:1px solid var(--line); }
-  details textarea { width:100%; height:70px; margin-top:6px; }
-  main { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
-  .msg { max-width:780px; padding:10px 14px; border-radius:10px; background:var(--card); border:1px solid var(--line); white-space:pre-wrap; }
-  .user { align-self:flex-end; border-color:var(--accent); }
-  .meta { font-size:12px; color:var(--muted); margin-top:6px; }
-  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); }
-  textarea { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); resize:vertical; }
-  #input { flex:1; height:56px; }
-  button { font:inherit; padding:0 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:default; }
-  button.secondary { background:transparent; color:var(--fg); border:1px solid var(--line); }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.62 var(--text);
+    display: grid; grid-template-rows: auto 1fr auto;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--amethyst); outline-offset: 2px; }
+
+  /* Ambient light: two slow gem-coloured glows behind everything */
+  .aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .aurora::before, .aurora::after {
+    content: ""; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%;
+    filter: blur(60px); opacity: .9;
+  }
+  .aurora::before { background: radial-gradient(circle, var(--glow-a), transparent 65%); top: -25vmax; left: -15vmax; animation: drift-a 38s ease-in-out infinite alternate; }
+  .aurora::after { background: radial-gradient(circle, var(--glow-b), transparent 65%); bottom: -30vmax; right: -20vmax; animation: drift-b 46s ease-in-out infinite alternate; }
+  @keyframes drift-a { to { transform: translate(18vmax, 12vmax) scale(1.1); } }
+  @keyframes drift-b { to { transform: translate(-16vmax, -10vmax) scale(1.15); } }
+  body.busy .aurora::before { animation-duration: 9s; }
+  body.busy .aurora::after { animation-duration: 11s; }
+
+  /* Header */
+  .bar {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px clamp(16px, 4vw, 32px);
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar::after { /* progress sheen while the model works */
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--garnet), var(--amethyst), transparent);
+    background-size: 40% 100%; background-repeat: no-repeat; opacity: 0; transition: opacity .3s;
+  }
+  body.busy .bar::after { opacity: 1; animation: sweep 1.4s linear infinite; }
+  @keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
+  .brand .gem { width: 30px; height: 28px; flex: none; }
+  body.busy .brand .gem { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.12) rotate(-6deg); filter: drop-shadow(0 0 8px var(--garnet)); } }
+  .brand h1 { margin: 0; white-space: nowrap; font: 600 20px/1 var(--display); letter-spacing: .01em; }
+  .status {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    font: 14px/1.2 var(--display); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0;
+  }
+  .status strong { color: var(--ink); font-weight: 600; }
+  #device-text { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--malachite); }
+  .dot.ok::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--malachite); animation: ping 2.4s ease-out infinite; }
+  @keyframes ping { from { transform: scale(.5); opacity: .8; } to { transform: scale(1.8); opacity: 0; } }
+  .dot.bad { background: var(--amber); }
+  .ghost {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 12px; font-size: 14px;
+    transition: border-color .2s, background .2s, transform .2s var(--ease);
+  }
+  .ghost:hover { border-color: color-mix(in srgb, var(--amethyst) 60%, transparent); background: var(--surface-2); }
+  .ghost:active { transform: scale(.96); }
+  .ghost svg { width: 16px; height: 16px; }
+
+  /* Conversation */
+  .scroll { overflow-y: auto; scroll-behavior: smooth; }
+  .thread { max-width: 780px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 32px) 32px; }
+
+  .empty { padding-top: clamp(8px, 6vh, 64px); display: grid; justify-items: start; }
+  .hero-gem { width: 112px; height: 104px; margin-bottom: 18px; animation: float 6s ease-in-out infinite; filter: drop-shadow(0 18px 30px var(--glow-a)); }
+  .hero-gem .facet { animation: glint 4.8s ease-in-out infinite; }
+  .hero-gem .facet:nth-of-type(3) { animation-delay: .3s; } .hero-gem .facet:nth-of-type(4) { animation-delay: .6s; }
+  .hero-gem .facet:nth-of-type(5) { animation-delay: .9s; } .hero-gem .facet:nth-of-type(6) { animation-delay: 1.2s; }
+  .hero-gem .facet:nth-of-type(7) { animation-delay: 1.5s; } .hero-gem .facet:nth-of-type(8) { animation-delay: 1.8s; }
+  .hero-gem .facet:nth-of-type(9) { animation-delay: 2.1s; } .hero-gem .facet:nth-of-type(10) { animation-delay: 2.4s; }
+  @keyframes float { 50% { transform: translateY(-8px) rotate(2deg); } }
+  @keyframes glint { 0%, 70%, 100% { fill-opacity: 0; } 80% { fill-opacity: .55; } }
+  .empty h2 {
+    margin: 0 0 12px; max-width: 15ch;
+    font: 600 clamp(36px, 6.4vw, 58px)/1.02 var(--display); letter-spacing: -.015em;
+  }
+  .empty .lead { margin: 0 0 18px; max-width: 58ch; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .chips li {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+    font: 14px/1.3 var(--display); color: var(--muted);
+  }
+  .chips li strong { color: var(--ink); font-weight: 600; }
+  .suggestions { display: grid; gap: 10px; width: 100%; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .suggestion {
+    position: relative; text-align: left; padding: 14px 40px 14px 16px; cursor: pointer; line-height: 1.4;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: transform .25s var(--ease), border-color .25s, box-shadow .25s;
+    animation: rise .6s var(--ease) both;
+  }
+  .suggestion:nth-child(2) { animation-delay: .08s; } .suggestion:nth-child(3) { animation-delay: .16s; } .suggestion:nth-child(4) { animation-delay: .24s; }
+  .suggestion:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--garnet) 55%, transparent); box-shadow: var(--shadow); }
+  .suggestion span { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .suggestion::after {
+    content: ""; position: absolute; right: 16px; top: 18px; width: 9px; height: 9px;
+    border-top: 2px solid currentColor; border-right: 2px solid currentColor; color: var(--muted);
+    opacity: 0; transform: translate(-4px, 4px) rotate(0deg); transition: .25s var(--ease);
+  }
+  .suggestion:hover::after { opacity: 1; transform: none; color: var(--garnet); }
+  .fineprint { margin: 28px 0 0; font-size: 13px; color: var(--muted); }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+  .turn { margin-bottom: 26px; animation: rise .45s var(--ease) both; }
+  .user {
+    margin-left: auto; width: fit-content; max-width: 85%;
+    background: var(--btn); color: #fff; border-radius: 18px 18px 6px 18px;
+    padding: 10px 16px; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow);
+  }
+  .bot { display: grid; grid-template-columns: 32px 1fr; gap: 12px; }
+  .avatar { width: 32px; height: 30px; margin-top: 2px; }
+  .turn.live .avatar { animation: pulse 1.2s ease-in-out infinite; }
+  .bubble {
+    min-width: 0; padding: 14px 18px; border-radius: 6px 18px 18px 18px;
+    background: var(--surface); border: 1px solid var(--line);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .answer { overflow-wrap: anywhere; }
+  .answer > :first-child { margin-top: 0; }
+  .answer > :last-child { margin-bottom: 0; }
+  .answer p, .answer ul, .answer ol, .answer pre, .answer blockquote { margin: 0 0 12px; }
+  .answer ul, .answer ol { padding-left: 22px; }
+  .answer li { margin: 3px 0; }
+  .answer li::marker { color: var(--garnet); }
+  .answer h3, .answer h4, .answer h5 { font: 600 18px/1.3 var(--display); margin: 18px 0 8px; }
+  .answer strong { color: color-mix(in srgb, var(--ink) 85%, var(--garnet)); }
+  .answer code { font: 14px var(--code); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  .answer pre { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+  .answer pre code { border: 0; padding: 0; background: none; }
+  .answer blockquote { border-left: 3px solid var(--amethyst); padding-left: 12px; color: var(--muted); }
+  .answer a { color: var(--amethyst); }
+  .caret { display: inline-block; width: .5em; height: 1.05em; vertical-align: -0.18em; margin-left: 2px; border-radius: 2px; background: var(--gem); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .waiting { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .facets { display: inline-flex; gap: 5px; }
+  .facets i { width: 8px; height: 8px; background: var(--gem); transform: rotate(45deg); border-radius: 2px; animation: hop 1s var(--ease) infinite; }
+  .facets i:nth-child(2) { animation-delay: .15s; } .facets i:nth-child(3) { animation-delay: .3s; }
+  @keyframes hop { 0%, 60%, 100% { transform: rotate(45deg) translateY(0); opacity: .5; } 30% { transform: rotate(45deg) translateY(-6px); opacity: 1; } }
+  .error { color: var(--amber); margin: 10px 0 0; }
+  .note { color: var(--muted); margin: 10px 0 0; font-style: italic; }
+
+  /* Token timeline: prompt reading as a bar, every generated token as a tick */
+  .trace { position: relative; height: 22px; margin-top: 14px; }
+  .trace::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+  .trace-prompt {
+    position: absolute; left: 0; top: 7px; height: 8px; width: 0; border-radius: 4px;
+    background: linear-gradient(90deg, var(--surface-2), color-mix(in srgb, var(--amethyst) 35%, transparent), var(--surface-2));
+    background-size: 200% 100%;
+  }
+  .turn.live .trace-prompt { animation: shimmer 1.2s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  .tick { position: absolute; top: 3px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: var(--gem); animation: tick-in .35s var(--ease) both; }
+  @keyframes tick-in { from { transform: scaleY(0); opacity: 0; } }
+  .stats {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 8px 0 0;
+    font: 14px/1.3 var(--display); color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .stats div { display: flex; gap: 6px; }
+  .stats dt { margin: 0; }
+  .stats dd { margin: 0; color: var(--ink); font-weight: 600; }
+  .stats .speed dd { background: var(--gem); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stats .tools { margin-left: auto; gap: 4px; }
+  .tool { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 6px; font: inherit; transition: color .2s, background .2s; }
+  .tool:hover { color: var(--ink); background: var(--surface-2); }
+
+  /* Composer */
+  .composer { position: relative; z-index: 2; padding: 10px 0 max(14px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 35%); }
+  .composer form { max-width: 780px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
+  .field {
+    position: relative; display: flex; align-items: flex-end; gap: 8px;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 18px;
+    box-shadow: var(--shadow); transition: border-color .25s, box-shadow .25s;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .field:focus-within { border-color: color-mix(in srgb, var(--amethyst) 65%, transparent); box-shadow: var(--shadow), 0 0 0 4px color-mix(in srgb, var(--amethyst) 18%, transparent); }
+  .field textarea { flex: 1; border: 0; background: none; resize: none; outline: none; min-height: 28px; max-height: 200px; padding: 7px 0; line-height: 1.5; }
+  .field textarea::placeholder { color: var(--muted); }
+  .send {
+    flex: none; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 12px; padding: 9px 16px; cursor: pointer;
+    background: var(--btn); color: #fff; font-weight: 600; background-size: 150% 150%;
+    transition: transform .2s var(--ease), opacity .2s, background-position .4s;
+  }
+  .send:hover:not(:disabled) { background-position: 100% 100%; }
+  .send:active:not(:disabled) { transform: scale(.95); }
+  .send:disabled { opacity: .35; cursor: default; }
+  .send svg { width: 16px; height: 16px; transition: transform .3s var(--ease); }
+  .send.stop { background: var(--ink); color: var(--bg); }
+  .send.stop svg { transform: rotate(90deg); }
+  .hint { margin: 8px 4px 0; font-size: 13px; color: var(--muted); text-align: center; }
+
+  /* Settings */
+  dialog {
+    border: 1px solid var(--line); border-radius: 18px; padding: 0; width: min(500px, calc(100vw - 32px));
+    background: var(--bg-2); color: var(--ink); box-shadow: var(--shadow);
+  }
+  dialog[open] { animation: pop .3s var(--ease); }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  dialog::backdrop { background: rgb(8 8 16 / .55); backdrop-filter: blur(4px); }
+  dialog form { padding: 22px 24px 20px; display: grid; gap: 16px; }
+  dialog h2 { margin: 0; font: 600 22px/1.2 var(--display); }
+  dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  dialog label small { font-weight: 400; color: var(--muted); }
+  dialog input, dialog textarea { font-weight: 400; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--surface); }
+  dialog textarea { min-height: 96px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .server-info { margin: 0; font-size: 13px; color: var(--muted); }
+  .actions { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .actions-end, .tools { display: flex; gap: 8px; }
+
+  @media (max-width: 640px) {
+    .bar { gap: 8px; }
+    #device-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .status { padding: 8px; }
+    .ghost { padding: 8px; }
+    .ghost .label { display: none; }
+    .bot { grid-template-columns: 1fr; }
+    .avatar { display: none; }
+    .user { max-width: 92%; }
+    .hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>O1 LLM sohbet</h1>
-  <label>Sunucu <input id="server" value="http://192.168.137.50:8080"></label>
-  <label>En çok token <input id="maxtok" type="number" min="1" max="1024" value="128"></label>
-  <span id="status">bağlantı denenmedi</span>
-</header>
-<details>
-  <summary>Sistem istemi (isteğe bağlı)</summary>
-  <textarea id="system" placeholder="Örn: Kısa ve Türkçe cevap ver."></textarea>
-</details>
-<main id="log"></main>
-<form id="form">
-  <textarea id="input" placeholder="Mesaj yaz, Enter ile gönder (Shift+Enter yeni satır)"></textarea>
-  <button id="send" type="submit">Gönder</button>
-  <button id="stop" class="secondary" type="button" disabled>Durdur</button>
-  <button id="clear" class="secondary" type="button">Temizle</button>
-</form>
-<script>
-const $ = (id) => document.getElementById(id);
-const history = [];
-let controller = null;
+<div class="aurora" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gem-fill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6b8f"/><stop offset=".55" stop-color="#c2335a"/><stop offset="1" stop-color="#7a5cf0"/>
+    </linearGradient>
+    <symbol id="gem" viewBox="0 0 120 110">
+      <path d="M35 20h50l30 25-55 60L5 45z" fill="url(#gem-fill)"/>
+      <path d="M35 20h50l-25 25z" fill="#fff" fill-opacity=".18"/>
+      <path d="M5 45h110M35 20l-5 25 30 60 30-60-5-25M30 45l30-25 30 25" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
 
-function addMsg(role, text) {
-  const div = document.createElement("div");
-  div.className = "msg " + role;
-  div.textContent = text;
-  $("log").appendChild(div);
-  $("log").scrollTop = $("log").scrollHeight;
-  return div;
+<header class="bar">
+  <div class="brand">
+    <svg class="gem" aria-hidden="true"><use href="#gem"/></svg>
+    <h1>T3 Gemstone LLM</h1>
+  </div>
+  <div class="status" id="device" role="status" aria-live="polite">
+    <span class="dot" id="dot"></span>
+    <span id="device-text">Sunucu aranıyor</span>
+  </div>
+  <button class="ghost" id="new-chat" type="button" title="Yeni sohbet">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+    <span class="label">Yeni sohbet</span>
+  </button>
+  <button class="ghost" id="open-settings" type="button" title="Ayarlar">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.5"/><circle cx="5.5" cy="12" r="1.5"/></svg>
+    <span class="label">Ayarlar</span>
+  </button>
+</header>
+
+<main class="scroll" id="scroll">
+  <div class="thread" id="thread"></div>
+</main>
+
+<template id="empty-template">
+  <section class="empty" id="empty">
+    <svg class="hero-gem" viewBox="0 0 120 110" aria-hidden="true">
+      <path d="M35 20h50l30 25-55 60L5 45z" fill="url(#gem-fill)"/>
+      <path class="facet" d="M35 20L5 45h25z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M35 20l-5 25h30z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M35 20h50L60 45z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M85 20L60 45h30z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M85 20l5 25h25z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M5 45h25l30 60z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M30 45h30v60z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M60 45h30l-30 60z" fill="#fff" fill-opacity="0"/>
+      <path class="facet" d="M90 45h25l-55 60z" fill="#fff" fill-opacity="0"/>
+      <path d="M5 45h110M35 20l-5 25 30 60 30-60-5-25M30 45l30-25 30 25" stroke="#fff" stroke-opacity=".35" stroke-width="1.4" fill="none" stroke-linejoin="round"/>
+    </svg>
+    <h2>Bulut yok. Model bu kartın içinde.</h2>
+    <p class="lead">Cevaplar T3 Gemstone O1'in işlemcisinde, llama.cpp ile üretiliyor; hiçbir şey internete gitmiyor. Her cevabın altındaki çizgi, modelin istemi okuduğu süreyi ve ürettiği her tokeni gösterir.</p>
+    <ul class="chips">
+      <li>Model <strong data-info="model">bekleniyor</strong></li>
+      <li>İşlemci <strong>4× Cortex-A53</strong></li>
+      <li>Bağlam <strong data-info="ctx">-</strong></li>
+    </ul>
+    <div class="suggestions">
+      <button class="suggestion" type="button" data-prompt="Kamerada 2 kişi, 1 araba ve 1 köpek görünüyor. Sahneyi tek cümleyle anlat.">Kameradaki sahneyi anlat<span>2 kişi, 1 araba, 1 köpek</span></button>
+      <button class="suggestion" type="button" data-prompt="Describe a street scene with two people, a parked car and a dog in one sentence.">Describe a street scene<span>İngilizce, tek cümle</span></button>
+      <button class="suggestion" type="button" data-prompt="Edge AI nedir? Üç kısa maddeyle açıkla.">Edge AI nedir?<span>Üç kısa madde</span></button>
+      <button class="suggestion" type="button" data-prompt="Bir drone'un kamerası bir insan gördüğünde operatöre gidecek kısa bir uyarı mesajı yaz.">Drone için uyarı mesajı yaz<span>Kamera bir insan gördüğünde</span></button>
+    </div>
+    <p class="fineprint">Bağımsız bir açık kaynak projesi; T3 Foundation ile bağlantılı değildir. Küçük modeller yanlış bilgi verebilir.</p>
+  </section>
+</template>
+
+<footer class="composer">
+  <form id="composer" autocomplete="off">
+    <div class="field">
+      <textarea id="input" rows="1" placeholder="Bir şey sor" aria-label="Mesaj"></textarea>
+      <button class="send" id="send" type="submit" disabled>
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 8.5 14 2l-3.5 12-2.8-4.7z"/></svg>
+        <span id="send-label">Gönder</span>
+      </button>
+    </div>
+    <p class="hint">Enter gönderir, Shift+Enter yeni satır açar, Esc cevabı durdurur.</p>
+  </form>
+</footer>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" id="settings-form">
+    <h2 id="settings-title">Ayarlar</h2>
+    <label>Sunucu adresi
+      <input id="set-server" type="url" required spellcheck="false">
+      <small>O1'de çalışan llama-server. Sayfayı O1 açtıysa kendi adresi kullanılır.</small>
+    </label>
+    <div class="row">
+      <label>En fazla token
+        <input id="set-max" type="number" min="16" max="2048" step="16">
+      </label>
+      <label>Sıcaklık
+        <input id="set-temp" type="number" min="0" max="2" step="0.1">
+      </label>
+    </div>
+    <label>Sistem istemi
+      <textarea id="set-system" spellcheck="false"></textarea>
+      <small>Modelin her sohbette uyduğu talimat. Boş bırakılabilir.</small>
+    </label>
+    <p class="server-info" id="server-info"></p>
+    <div class="actions">
+      <button class="ghost" type="button" id="reset-settings">Varsayılanlara dön</button>
+      <span class="actions-end">
+        <button class="ghost" type="submit" value="cancel" formnovalidate>Vazgeç</button>
+        <button class="send" type="submit" value="save">Kaydet</button>
+      </span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+
+/* ---------- Markdown: escape first, then a small safe subset ---------- */
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-async function checkHealth() {
-  try {
-    const r = await fetch($("server").value.replace(/\/$/, "") + "/health");
-    const j = await r.json();
-    $("status").textContent = j.status === "ok" ? "sunucu hazır" : "sunucu: " + JSON.stringify(j);
-  } catch (e) {
-    $("status").textContent = "sunucuya ulaşılamadı";
+function renderInline(text) {
+  const codes = [];
+  let s = escapeHtml(text).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>");
+  s = s.replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<em>$2</em>");
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[Number(i)] + "</code>");
+}
+
+function renderMarkdown(src) {
+  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let para = [];
+  let list = null;
+  const flushPara = () => { if (para.length) { out.push("<p>" + para.map(renderInline).join("<br>") + "</p>"); para = []; } };
+  const flushList = () => { if (list) { out.push(`<${list.tag}>` + list.items.map((i) => "<li>" + renderInline(i) + "</li>").join("") + `</${list.tag}>`); list = null; } };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      flushPara(); flushList();
+      const body = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
+      out.push("<pre><code>" + escapeHtml(body.join("\n")) + "</code></pre>");
+      continue;
+    }
+    let m;
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      flushPara(); flushList();
+      const level = Math.min(m[1].length + 2, 5);
+      out.push(`<h${level}>${renderInline(m[2])}</h${level}>`);
+      continue;
+    }
+    if ((m = line.match(/^\s*>\s?(.*)$/))) {
+      flushPara(); flushList();
+      out.push("<blockquote>" + renderInline(m[1]) + "</blockquote>");
+      continue;
+    }
+    const ul = line.match(/^\s*[-*+]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ul || ol) {
+      flushPara();
+      const tag = ul ? "ul" : "ol";
+      if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+      list.items.push((ul || ol)[1]);
+      continue;
+    }
+    flushList();
+    para.push(line);
+  }
+  flushPara(); flushList();
+  return out.join("");
+}
+
+/* ---------- Settings and saved chat ---------- */
+const servedByBoard = location.protocol.startsWith("http") && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+const DEFAULTS = {
+  server: servedByBoard ? location.origin : "http://192.168.137.50:8080",
+  maxTokens: 256,
+  temperature: 0.4,
+  system: "Kısa ve doğru cevap ver. Cevabı yalnızca kullanıcının yazdığı dilde yaz.",
+};
+const STORE = "t3llm.settings";
+const CHAT = "t3llm.chat";
+function loadJson(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
+}
+let settings = { ...DEFAULTS, ...loadJson(STORE, {}) };
+const baseUrl = () => settings.server.replace(/\/+$/, "");
+
+/* ---------- Formatting ---------- */
+const nf1 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const sec = (ms) => nf1.format(ms / 1000) + " sn";
+
+/* ---------- DOM ---------- */
+const $ = (id) => document.getElementById(id);
+const thread = $("thread"), scroller = $("scroll"), input = $("input"), sendBtn = $("send");
+const GEM = '<svg class="avatar" aria-hidden="true"><use href="#gem"/></svg>';
+const history = loadJson(CHAT, []); // [{ role, content, stats? }]
+let controller = null;
+const serverInfo = { model: null, ctx: null };
+
+function setDevice(state, html) {
+  $("dot").className = "dot" + (state ? " " + state : "");
+  $("device-text").innerHTML = html;
+  $("device").title = $("device-text").textContent;
+}
+
+function fillChips() {
+  for (const el of document.querySelectorAll("[data-info]")) {
+    const v = serverInfo[el.dataset.info];
+    if (v) el.textContent = v;
   }
 }
 
-async function send(text) {
-  history.push({ role: "user", content: text });
-  addMsg("user", text);
-  const out = addMsg("assistant", "");
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  out.after(meta);
+async function probeServer() {
+  setDevice("", "Sunucu aranıyor");
+  try {
+    const health = await fetch(baseUrl() + "/health", { cache: "no-store" });
+    if (!health.ok) throw new Error("HTTP " + health.status);
+    let model = "model yüklü";
+    try {
+      const m = await (await fetch(baseUrl() + "/v1/models")).json();
+      const id = (m.data && m.data[0] && m.data[0].id) || "";
+      if (id) model = id.split(/[\\/]/).pop().replace(/\.gguf$/i, "");
+    } catch { /* optional */ }
+    try {
+      const p = await (await fetch(baseUrl() + "/props")).json();
+      const ctx = p.default_generation_settings && p.default_generation_settings.n_ctx;
+      if (ctx) serverInfo.ctx = ctx.toLocaleString("tr-TR") + " token";
+    } catch { /* optional */ }
+    serverInfo.model = model;
+    fillChips();
+    setDevice("ok", `<strong>${escapeHtml(model)}</strong><span>O1 işlemcisinde</span>`);
+  } catch {
+    setDevice("bad", "Sunucuya ulaşılamadı. <span>Adresi Ayarlar'dan kontrol et.</span>");
+  }
+}
+
+function setBusy(on) {
+  document.body.classList.toggle("busy", on);
+  $("send-label").textContent = on ? "Durdur" : "Gönder";
+  sendBtn.classList.toggle("stop", on);
+  updateSend();
+}
+function updateSend() { sendBtn.disabled = controller ? false : !input.value.trim(); }
+function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; }
+function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140; }
+function toBottom() { scroller.scrollTop = scroller.scrollHeight; }
+
+function showEmpty() {
+  thread.replaceChildren($("empty-template").content.cloneNode(true));
+  fillChips();
+}
+
+function statsHtml(s, live) {
+  const items = [];
+  if (s.ttft != null) items.push(["", "İlk token", sec(s.ttft)]);
+  if (s.tokens) items.push(["", "Token", String(s.tokens)]);
+  if (s.tps) items.push(["speed", "Hız", nf1.format(s.tps) + " token/sn"]);
+  if (!live && s.total != null) items.push(["", "Toplam", sec(s.total)]);
+  if (s.promptTokens) items.push(["", "İstem", s.promptTokens + " token"]);
+  return items.map(([c, k, v]) => `<div${c ? ` class="${c}"` : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+}
+
+function addUserTurn(text) {
+  $("empty")?.remove();
+  const turn = document.createElement("div");
+  turn.className = "turn";
+  const bubble = document.createElement("div");
+  bubble.className = "user";
+  bubble.textContent = text;
+  turn.appendChild(bubble);
+  thread.appendChild(turn);
+}
+
+function addBotTurn() {
+  const turn = document.createElement("article");
+  turn.className = "turn bot-turn";
+  turn.innerHTML = `<div class="bot">${GEM}<div class="bubble"><div class="answer" aria-live="polite"></div>` +
+    '<div class="trace" role="img" aria-label="İstem okuma ve token üretimi zaman çizgisi"><div class="trace-prompt"></div></div>' +
+    '<dl class="stats"></dl></div></div>';
+  thread.appendChild(turn);
+  return {
+    turn,
+    answer: turn.querySelector(".answer"),
+    trace: turn.querySelector(".trace"),
+    prompt: turn.querySelector(".trace-prompt"),
+    stats: turn.querySelector(".stats"),
+  };
+}
+
+/** Lay out the timeline: prompt bar up to the first token, then one tick per streamed piece. */
+function drawTrace(view, promptMs, stamps, totalMs) {
+  const span = Math.max(totalMs, 1);
+  view.prompt.style.width = Math.min(100, (promptMs / span) * 100) + "%";
+  const ticks = view.trace.getElementsByClassName("tick");
+  while (ticks.length < stamps.length) {
+    const t = document.createElement("span");
+    t.className = "tick";
+    view.trace.appendChild(t);
+  }
+  for (let i = 0; i < stamps.length; i++) ticks[i].style.left = Math.min(99.8, (stamps[i] / span) * 100) + "%";
+}
+
+function addTools(view, entry) {
+  const tools = document.createElement("div");
+  tools.className = "tools";
+  const copy = document.createElement("button");
+  copy.type = "button"; copy.className = "tool"; copy.textContent = "Kopyala";
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(entry.content); copy.textContent = "Kopyalandı"; }
+    catch { copy.textContent = "Kopyalanamadı"; }
+    setTimeout(() => (copy.textContent = "Kopyala"), 1500);
+  });
+  const regen = document.createElement("button");
+  regen.type = "button"; regen.className = "tool regen"; regen.textContent = "Yeniden üret";
+  regen.addEventListener("click", regenerate);
+  tools.append(copy, regen);
+  view.stats.appendChild(tools);
+  refreshRegen();
+}
+
+/** Only the newest answer can be regenerated, and not while one is running. */
+function refreshRegen() {
+  const all = thread.querySelectorAll(".regen");
+  all.forEach((b, i) => { b.hidden = i !== all.length - 1 || !!controller; });
+}
+
+function renderSaved() {
+  if (!history.length) { showEmpty(); return; }
+  thread.replaceChildren();
+  for (const entry of history) {
+    if (entry.role === "user") { addUserTurn(entry.content); continue; }
+    const view = addBotTurn();
+    view.answer.innerHTML = renderMarkdown(entry.content);
+    const s = entry.stats || {};
+    if (s.stamps) drawTrace(view, s.ttft ?? 0, s.stamps, s.total ?? 1);
+    view.stats.innerHTML = statsHtml(s, false);
+    addTools(view, entry);
+  }
+  requestAnimationFrame(toBottom);
+}
+
+function saveChat() {
+  try { localStorage.setItem(CHAT, JSON.stringify(history)); } catch { /* storage full: keep going */ }
+}
+
+async function ask() {
+  const view = addBotTurn();
+  view.turn.classList.add("live");
+  toBottom();
 
   const messages = [];
-  const sys = $("system").value.trim();
-  if (sys) messages.push({ role: "system", content: sys });
-  messages.push(...history);
+  if (settings.system.trim()) messages.push({ role: "system", content: settings.system.trim() });
+  for (const m of history) messages.push({ role: m.role, content: m.content });
 
   controller = new AbortController();
-  $("send").disabled = true; $("stop").disabled = false;
-  $("status").textContent = "istem okunuyor...";
+  setBusy(true); refreshRegen();
+
   const t0 = performance.now();
-  let first = null, answer = "", timings = null;
+  let first = null, answer = "", timings = null, stopped = false, failed = null;
+  const stamps = [];
+  const paint = (live) => {
+    const now = performance.now() - t0;
+    const follow = nearBottom();
+    if (answer) view.answer.innerHTML = renderMarkdown(answer) + (live ? '<span class="caret"></span>' : "");
+    else if (live) view.answer.innerHTML = `<p class="waiting"><span class="facets"><i></i><i></i><i></i></span>${first === null ? "İstem okunuyor" : "Üretiliyor"}</p>`;
+    else view.answer.innerHTML = "";
+    drawTrace(view, first === null ? now : first, stamps, now);
+    const genMs = first === null ? 0 : now - first;
+    const stats = {
+      ttft: first,
+      tokens: timings ? timings.predicted_n : stamps.length,
+      tps: timings ? timings.predicted_per_second : (stamps.length > 1 && genMs > 0 ? (stamps.length - 1) / (genMs / 1000) : null),
+      total: now,
+      promptTokens: timings ? timings.prompt_n : null,
+    };
+    view.stats.innerHTML = statsHtml(stats, live);
+    if (follow) toBottom();
+    return stats;
+  };
+  paint(true);
+  const timer = setInterval(() => paint(true), 200);
+
   try {
-    const r = await fetch($("server").value.replace(/\/$/, "") + "/v1/chat/completions", {
+    const r = await fetch(baseUrl() + "/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, stream: true, max_tokens: Number($("maxtok").value) || 128 }),
+      body: JSON.stringify({
+        messages, stream: true,
+        max_tokens: Number(settings.maxTokens) || DEFAULTS.maxTokens,
+        temperature: Number(settings.temperature),
+        repeat_penalty: 1.1,
+        cache_prompt: true,
+      }),
       signal: controller.signal,
     });
-    if (!r.ok) throw new Error("HTTP " + r.status + ": " + (await r.text()));
+    if (!r.ok) throw new Error(`Sunucu ${r.status} döndürdü: ${(await r.text()).slice(0, 200)}`);
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
@@ -110,50 +696,120 @@ async function send(text) {
         buf = buf.slice(nl + 1);
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
-        if (data === "[DONE]") continue;
-        const j = JSON.parse(data);
+        if (!data || data === "[DONE]") continue;
+        let j;
+        try { j = JSON.parse(data); } catch { continue; }
         if (j.timings) timings = j.timings;
-        const delta = j.choices && j.choices[0] && j.choices[0].delta;
-        if (delta && delta.content) {
-          if (first === null) { first = performance.now(); $("status").textContent = "üretiliyor..."; }
-          answer += delta.content;
-          out.textContent = answer;
-          $("log").scrollTop = $("log").scrollHeight;
+        const piece = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+        if (piece) {
+          const t = performance.now() - t0;
+          if (first === null) first = t;
+          stamps.push(t);
+          answer += piece;
+          paint(true);
         }
       }
     }
   } catch (e) {
-    if (e.name !== "AbortError") out.textContent = answer + "\n[hata] " + e.message;
+    if (e.name === "AbortError") stopped = true;
+    else failed = e instanceof TypeError ? "Sunucuya ulaşılamadı. O1'de llama-server çalışıyor mu, adres doğru mu?" : e.message;
   } finally {
+    clearInterval(timer);
     controller = null;
-    $("send").disabled = false; $("stop").disabled = true;
-    $("status").textContent = "sunucu hazır";
+    view.turn.classList.remove("live");
+    setBusy(false);
   }
-  history.push({ role: "assistant", content: answer });
-  const total = ((performance.now() - t0) / 1000).toFixed(1);
-  const ttft = first === null ? "-" : ((first - t0) / 1000).toFixed(1);
-  let m = `ilk token ${ttft} s, toplam ${total} s`;
-  if (timings) {
-    m += ` · istem ${timings.prompt_n} token, ${timings.prompt_per_second.toFixed(1)} tok/s`;
-    m += ` · üretim ${timings.predicted_n} token, ${timings.predicted_per_second.toFixed(2)} tok/s`;
+
+  answer = answer.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
+  const stats = paint(false);
+  if (failed) {
+    view.answer.insertAdjacentHTML("beforeend", `<p class="error">${escapeHtml(failed)}</p>`);
+    if (!answer) { view.trace.remove(); view.stats.remove(); probeServer(); }
   }
-  meta.textContent = m;
+  if (stopped) view.answer.insertAdjacentHTML("beforeend", '<p class="note">Durduruldu.</p>');
+  if (answer) {
+    const entry = { role: "assistant", content: answer, stats: { ...stats, stamps: stamps.map((t) => Math.round(t)) } };
+    history.push(entry);
+    saveChat();
+    addTools(view, entry);
+  } else {
+    refreshRegen();
+  }
 }
 
-$("form").addEventListener("submit", (e) => {
+function send(text) {
+  addUserTurn(text);
+  history.push({ role: "user", content: text });
+  saveChat();
+  ask();
+}
+
+function regenerate() {
+  if (controller || !history.length || history[history.length - 1].role !== "assistant") return;
+  history.pop();
+  saveChat();
+  const turns = thread.querySelectorAll(".bot-turn");
+  turns[turns.length - 1]?.remove();
+  ask();
+}
+
+/* ---------- Events ---------- */
+$("composer").addEventListener("submit", (e) => {
   e.preventDefault();
-  const text = $("input").value.trim();
-  if (!text || controller) return;
-  $("input").value = "";
+  if (controller) { controller.abort(); return; }
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ""; autosize(); updateSend();
   send(text);
 });
-$("input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+input.addEventListener("input", () => { autosize(); updateSend(); });
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!controller && input.value.trim()) $("composer").requestSubmit();
+  }
 });
-$("stop").addEventListener("click", () => controller && controller.abort());
-$("clear").addEventListener("click", () => { history.length = 0; $("log").innerHTML = ""; });
-$("server").addEventListener("change", checkHealth);
-checkHealth();
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && controller && !$("settings").open) controller.abort();
+});
+thread.addEventListener("click", (e) => {
+  const b = e.target.closest(".suggestion");
+  if (!b || controller) return;
+  input.value = b.dataset.prompt; autosize(); updateSend();
+  $("composer").requestSubmit();
+});
+$("new-chat").addEventListener("click", () => {
+  if (controller) controller.abort();
+  history.length = 0;
+  saveChat();
+  showEmpty();
+  input.focus();
+});
+
+const dialog = $("settings");
+function fillSettings(s) {
+  $("set-server").value = s.server; $("set-max").value = s.maxTokens;
+  $("set-temp").value = s.temperature; $("set-system").value = s.system;
+  $("server-info").textContent = serverInfo.model ? `Bağlı model: ${serverInfo.model}${serverInfo.ctx ? ", bağlam " + serverInfo.ctx : ""}.` : "";
+}
+$("open-settings").addEventListener("click", () => { fillSettings(settings); dialog.showModal(); });
+$("reset-settings").addEventListener("click", () => fillSettings(DEFAULTS));
+$("settings-form").addEventListener("submit", (e) => {
+  if (!e.submitter || e.submitter.value !== "save") return;
+  settings = {
+    server: $("set-server").value.trim() || DEFAULTS.server,
+    maxTokens: Number($("set-max").value) || DEFAULTS.maxTokens,
+    temperature: $("set-temp").value === "" ? DEFAULTS.temperature : Number($("set-temp").value),
+    system: $("set-system").value,
+  };
+  localStorage.setItem(STORE, JSON.stringify(settings));
+  probeServer();
+});
+
+window.t3llm = { renderMarkdown, escapeHtml };
+renderSaved();
+probeServer();
+input.focus();
 </script>
 </body>
 </html>

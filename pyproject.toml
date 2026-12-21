@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "o1evl"
 version = "0.1.0"
-description = "Edge vision + small LLM on T3 Gemstone O1 (TI AM67A)"
+description = "T3 Gemstone LLM: a small LLM and edge vision on the T3 Gemstone O1 (TI AM67A)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

@@ -1,38 +1,91 @@
-# o1-edge-vision-llm
+# T3 Gemstone LLM
 
 [Türkçe](#türkçe) · [English](#english)
 
+![T3 Gemstone LLM sohbet ekranı](docs/img/chat-dark.png)
+
 ## Türkçe
 
-T3 Gemstone O1 (TI AM67A) üzerinde karma yapay zekâ: nesne tespiti Edge AI hızlandırıcıda (TIDL,
-C7x + MMA), küçük bir dil modeli işlemcide (4x Cortex-A53, llama.cpp). Tespitler doğal dile
-çevrilir, sahne hakkında soru cevaplanır. Bütün hız ve bellek rakamları O1'de ölçülür.
+T3 Gemstone O1 (TI AM67A) üzerinde bulutsuz yapay zekâ. Küçük bir dil modeli kartın işlemcisinde
+(4× Cortex-A53, llama.cpp) çalışır. Aynı ağdaki her cihaz tarayıcıdan sohbet edebilir. Sıradaki adım:
+Edge AI hızlandırıcıda (C7x + MMA) çalışan nesne tespiti ve bu tespitleri doğal dile çeviren model.
+Bütün hız ve bellek rakamları O1'de ölçüldü.
 
-Durum: geliştiriliyor.
+**Neler var**
 
-- [TIDL neden LLM çalıştırmıyor](docs/tidl-llm.md)
-- [O1'de LLM ölçümleri](docs/llm-bench.md)
+- Kartın sunduğu, bağımlılıksız tek dosyalık sohbet arayüzü (`web/chat.html`): akışlı cevap, Markdown,
+  her cevabın altında istem okuma ve token üretimi zaman çizgisi, hız ve süre ölçümleri, kayıtlı sohbet,
+  yeniden üretme, açık ve koyu tema, mobil görünüm.
+- O1'de 7 modelin ölçümü: hız, tepe bellek, çekirdek ölçeklemesi, nicemleme ve repack etkisi,
+  Türkçe/İngilizce örnek cevaplar ([sonuçlar](docs/llm-bench.md)).
+- TIDL hızlandırıcının neden LLM çalıştıramadığının belgelerle incelemesi ([docs/tidl-llm.md](docs/tidl-llm.md)).
 
-Ölçüm araçları (O1'de):
+**O1'de ölçülen özet** (4 çekirdek, llama.cpp `f8437be`)
+
+| Model | İstem okuma | Üretim | Tepe bellek |
+|---|---|---|---|
+| gemma-3-1b-it-Q4_0 (sohbet varsayılanı) | 16,3 token/sn | 5,8 token/sn | 1427 MB |
+| Qwen3-0.6B-Q4_0 (en hızlı) | 26,2 token/sn | 6,9 token/sn | 688 MB |
+| Qwen3-1.7B-Q4_0 (en doğru) | 8,6 token/sn | 3,0 token/sn | 1837 MB |
+
+gemma-3-1b, hız ile Türkçe kalitesi arasındaki denge noktası: Qwen3-0.6B daha hızlı ama Türkçesi
+bozuk, Qwen3-1.7B daha doğru ama yavaş ve belleğin çoğunu tutuyor.
+
+**Çalıştırma (O1'de)**
+
+```bash
+# llama.cpp'yi derle (A53 için -mcpu=native, ~20 dk)
+cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF
+cmake --build llama.cpp/build -j3 --target llama-server llama-bench llama-completion
+
+# Sohbeti ağa aç: http://<kartın adresi>:8080
+scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf
+```
+
+Sunucuda kimlik doğrulama yok; yalnızca güvendiğin bir ağda aç.
+
+**Ölçüm araçları (O1'de)**
 
 ```bash
 scripts/o1_llm_bench.sh ~/llama.cpp/build/bin ~/models results/llm   # llama-bench + tepe bellek
 python3 -m o1evl.llmbench results/llm --decimal ,                     # Markdown tablo
+scripts/o1_llm_sample.sh ~/llama.cpp/build/bin ~/models results/llm-sample
 ```
 
-Geliştirme: `pip install -e .[dev]`, kontroller `bash scripts/verify.sh` (ruff + pytest).
+**Geliştirme ve testler**
+
+```bash
+pip install -e .[dev]
+bash scripts/verify.sh                 # ruff + pytest
+cd web && npm ci && npx playwright test  # arayüz uçtan uca testleri (sahte sunucuyla, kart gerekmez)
+```
+
+Bağımsız bir açık kaynak projesidir; T3 Foundation ile bağlantılı değildir.
 
 ## English
 
-Hybrid AI on the T3 Gemstone O1 (TI AM67A): object detection on the Edge AI accelerator (TIDL,
-C7x + MMA), a small language model on the CPU (4x Cortex-A53, llama.cpp). Detections become
-natural-language scene summaries and answers. Every speed and memory figure is measured on the O1.
+Cloud-free AI on the T3 Gemstone O1 (TI AM67A). A small language model runs on the board's CPU
+(4× Cortex-A53, llama.cpp), and any device on the same network can chat with it from a browser. Next
+step: object detection on the Edge AI accelerator (C7x + MMA), with the model turning detections into
+plain language. Every speed and memory figure was measured on the O1.
 
-Status: work in progress.
+**What is here**
 
-- [Why TIDL does not run the LLM](docs/tidl-llm.md)
-- [LLM measurements on the O1](docs/llm-bench.md)
+- A dependency-free, single-file chat UI the board serves itself (`web/chat.html`): streaming replies,
+  Markdown, a per-answer timeline of prompt reading and token generation, speed and latency figures,
+  saved conversation, regenerate, light and dark themes, mobile layout.
+- Seven models measured on the O1: speed, peak memory, thread scaling, quantisation and repack effects,
+  Turkish/English sample answers ([results](docs/llm-bench.md)).
+- Why the TIDL accelerator cannot run an LLM, from TI's own operator documentation ([docs/tidl-llm.md](docs/tidl-llm.md)).
 
-Development: `pip install -e .[dev]`, checks with `bash scripts/verify.sh` (ruff + pytest).
+| Model | Prompt | Generation | Peak memory |
+|---|---|---|---|
+| gemma-3-1b-it-Q4_0 (chat default) | 16.3 tok/s | 5.8 tok/s | 1427 MB |
+| Qwen3-0.6B-Q4_0 (fastest) | 26.2 tok/s | 6.9 tok/s | 688 MB |
+| Qwen3-1.7B-Q4_0 (most accurate) | 8.6 tok/s | 3.0 tok/s | 1837 MB |
 
-License: MIT.
+Run `scripts/o1_serve.sh` on the board and open `http://<board address>:8080`. The server has no
+authentication; only expose it on a network you trust. Checks: `bash scripts/verify.sh` (ruff + pytest)
+and `cd web && npm ci && npx playwright test` (UI end-to-end tests against a mocked server).
+
+Independent open-source project, not affiliated with the T3 Foundation. License: MIT.

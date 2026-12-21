@@ -109,6 +109,16 @@ listesi istemiyle iki model yeniden karşılaştırılacak (adım 4); Türkçe k
 Elenenler: Q4_K_M sürümleri (yavaş), Llama-3.2-1B (Türkçe ve İngilizce bozuk, en yavaş), Qwen3-1.7B (en doğru
 ama 2,4-3 tok/s ve 1,8 GB; görüntü modeliyle birlikte belleğe sığmaz).
 
+## Güncelleme: sohbet için gemma-3-1b-it-Q4_0
+
+Tarayıcı sohbetinde (`web/chat.html`) serbest Türkçe sorularla denendi. Qwen3-0.6B, sistem istemiyle Türkçe
+cevap verse de cümleleri anlamsız kuruyor. Bunun yerine gemma-3-1b-it-Q4_0 akıcı Türkçe cevap verdi; bir örnekte
+"Edge AI nedir? Üç kısa maddeyle açıkla." sorusuna ilk token 2,7 s'de geldi, 168 token 5,3 token/s ile üretildi
+(42 tokenlık istem). **Sohbet varsayılanı gemma-3-1b-it-Q4_0.** Kamera özetleri için iki modelin olgu listesi
+istemiyle karşılaştırması adım 4'te yapılacak.
+
+Model gerçek bilgilerde hâlâ yanılabiliyor: bir denemede ampulü Nikola Tesla'nın icat ettiğini söyledi.
+
 ## Summary (EN)
 
 Measured on the O1 (4x Cortex-A53, no dotprod), llama.cpp `f8437be`. Q4_0 with llama.cpp's repack is 2.9-3.1x

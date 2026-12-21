@@ -49,14 +49,15 @@ cmake --build ~/llama.cpp/build -j3 --target llama-server llama-bench llama-comp
 mkdir -p ~/models && curl -L -o ~/models/gemma-3-1b-it-Q4_0.gguf \
   https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_0.gguf
 
-# 3. Sohbeti ağa aç, sonra aynı ağdan http://<kartın adresi>:8080
-scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf
+# 3. Bu repoyu al ve sohbeti ağa aç, sonra aynı ağdan http://<kartın adresi>:8080
+git clone https://github.com/EmirhanCalik/t3-gemstone-llm ~/t3-gemstone-llm
+~/t3-gemstone-llm/scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf
 ```
 
 Sunucuda kimlik doğrulama yok; yalnızca güvendiğin bir ağda aç. Kart yük altında 80 °C'yi geçiyor,
 soğutucu ve fan önerilir.
 
-**Ölçüm araçları (O1'de)**
+**Ölçüm araçları (O1'de, repo klasöründe)**
 
 ```bash
 scripts/o1_llm_bench.sh ~/llama.cpp/build/bin ~/models results/llm   # llama-bench + tepe bellek
@@ -99,8 +100,8 @@ plain language. Every speed and memory figure was measured on the O1.
 | Qwen3-0.6B-Q4_0 (fastest) | 26.2 tok/s | 6.9 tok/s | 688 MB |
 | Qwen3-1.7B-Q4_0 (most accurate) | 8.6 tok/s | 3.0 tok/s | 1837 MB |
 
-Setup takes about 30 minutes: build llama.cpp, download a model, run `scripts/o1_serve.sh` on the board
-and open `http://<board address>:8080`. Step by step, with model sources, start-on-boot and
+Setup takes about 30 minutes: build llama.cpp, download a model, clone this repository on the board, run
+`scripts/o1_serve.sh` and open `http://<board address>:8080`. Step by step, with model sources, start-on-boot and
 troubleshooting: [docs/kurulum.md](docs/kurulum.md#english). The server has no
 authentication; only expose it on a network you trust. Checks: `bash scripts/verify.sh` (ruff + pytest)
 and `cd web && npm ci && npx playwright test` (UI end-to-end tests against a mocked server).

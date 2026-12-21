@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     kb = args.kb or f"{url.scheme}://{url.hostname}:8081"
     model = get_json(args.server.rstrip("/") + "/v1/models")["data"][0]["id"].rsplit("/", 1)[-1]
 
-    with open(args.out, "a", encoding="utf-8") as out:
+    with open(args.out, "a", encoding="utf-8", newline="\n") as out:
         for mode in args.modes.split(","):
             for question, expected in QUESTIONS:
                 hits, kb_ms, content = [], None, question

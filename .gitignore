@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+graphify-out/
+*.gguf
+results/**/*.log
+.playwright-mcp/
+
+# local only: agent notes, device access, handoff state
+CLAUDE.md
+.claude/
+notes/

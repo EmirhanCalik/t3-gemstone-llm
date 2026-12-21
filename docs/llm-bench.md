@@ -162,3 +162,39 @@ scales almost linearly with cores (compute bound). Given raw detection JSON, no 
 the objects correctly; Qwen3-1.7B did, but needs 41-59 s and 1.8 GB. Decision: Qwen3-0.6B-Q4_0 (26 tok/s
 prompt, 6.9 tok/s generation, 688 MB) fed with facts precomputed in Python (counts, positions) instead of raw
 JSON, with a template-based fallback; gemma-3-1b-it-Q4_0 is the Turkish-quality alternative to re-test.
+
+## Vikipedi bilgi tabanı (2026-12-21)
+
+1B model genel bilgide yanılıyor (ampulü Charles Babbage'a, uydurma kişilere verdi). Çözüm modelin
+hafızasına güvenmemek: soru önce kartın içindeki Türkçe Vikipedi'de aranır, en iyi iki maddeden soruyla
+örtüşen cümleler (toplam en çok 500 karakter) soruyla birlikte modele verilir, cevabın altında kaynak gösterilir.
+
+- Kaynak: Wikimedia CirrusSearch dökümü `trwiki_content-20261220` (3 parça, 2,16 GB bz2), CC BY-SA.
+- Dizin: SQLite FTS5, 687.363 madde (anlam ayrımı, liste, tablo ve yıl sayfaları çıkarıldı), maddenin
+  giriş paragrafından en çok 2000 karakter, 512 MB. Laptopta 3 çekirdekle 161-203 sn'de kuruldu.
+- Arama: BM25 (başlık 12, yönlendirme 6, gövde 1) + 2,5 × log(gelen bağlantı); önce tüm kelimeler,
+  yetmezse herhangi biri. Türkçe için 5 harflik önek, birleşik fiillerde yardımcı fiil atılır (fethetti → feth).
+- Ayar seçimi, 16 soruda "modele giden metinde cevap geçiyor mu" (laptopta, kartta değil):
+  bağlantı ağırlığı 0,6/1,0: 10, 1,5: 11, 2,5 ve 3,5: 12, önce-tüm-kelimeler olmadan en çok 10.
+  Metin sınırı 250 ve 350 karakter: 6, 500: 13, 700: 12. Cümle bölücü ve kök düzeltmeleriyle 13/16.
+
+**O1'de sonuç (gemma-3-1b-it-Q4_0, `--swa-full`, aynı 10 soru, sıcaklık 0,5;
+`scripts/kb_eval.py`, ham çıktı `results/kb-eval/`):**
+
+| | Bilgi tabanı kapalı | Bilgi tabanı açık |
+|---|---|---|
+| Doğru cevap | 5/10 | 9/10 |
+| Yanlışlar | ampul, gezegen ("Güneş"), fetih, Ay'a ilk insan, penisilin (son üçünde cevap vermedi) | gezegen: metinde Jüpiter vardı, model "Plüton" dedi |
+| İstem (token / süre) | 12-60 / 0,9-3,6 sn | 165-211 / 10,2-13,2 sn |
+| Arama süresi | - | 17-837 ms |
+| Bellek | llama-server 1,66 GB | + bilgi tabanı sunucusu 28 MB |
+
+İstem biçimi: maddeler önce, talimat ("Bu bilgiye dayanarak soruyu kendi cümlelerinle, kısaca cevapla")
+sorudan hemen önce. İlk denemede her madde "Vikipedi, <başlık>:" diye başlıyordu ve model bu etiketi
+cevabına kopyaladı; doğruluk o biçimde de 9/10'du. Fetih cevabı doğru ama madde girişini neredeyse
+aynen aktarıyor.
+
+Doğruluk 5'ten 9'a çıktı; bedeli ilk tokenden önce yaklaşık 10 sn. Arayüzde "Vikipedi" düğmesiyle açılıp
+kapanıyor. "Selam" gibi sohbet cümlelerinde arama yapılmıyor, gecikme de eklenmiyor. Bilgi tabanının
+yardım etmediği yerler: cevap maddenin girişinde değilse (telefonun mucidi Telefon maddesinin girişinde
+yok; model bunu kendi bildi), arama yanlış maddeyi getirirse, ya da model doğru metni yanlış okursa.

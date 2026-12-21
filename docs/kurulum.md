@@ -76,7 +76,32 @@ Qwen3 modellerinde düşünme modunu kapat:
 `EXTRA="-rea off" scripts/o1_serve.sh ~/models/Qwen3-1.7B-Q4_0.gguf`. Sunucuda kimlik doğrulama yok; yalnızca güvendiğin
 bir ağda aç.
 
-### 5. Açılışta kendiliğinden başlasın (isteğe bağlı)
+### 5. Vikipedi bilgi tabanı (isteğe bağlı, önerilir)
+
+Model bilgi sorularında sık yanılır. Bilgi tabanıyla soru önce kartın içindeki Türkçe Vikipedi'de aranır
+ve model cevabı bulunan maddeden yazar (O1'de 10 soruda doğru cevap 5'ten 9'a çıktı, ilk token yaklaşık
+10 sn gecikiyor). Dizini bilgisayarda kur, karta kopyala; 2,16 GB indirme, 512 MB dizin.
+
+```bash
+# Bilgisayarda (Python 3.10+). Tarihi https://dumps.wikimedia.org/other/cirrus_search_index/ altındaki
+# en yeni klasörle değiştir.
+D=20261220
+B="https://dumps.wikimedia.org/other/cirrus_search_index/$D/index_name%3Dtrwiki_content"
+for i in 00000 00001 00002; do curl -L -C - -O "$B/trwiki_content-$D-$i.json.bz2"; done
+pip install -e .
+python -m o1evl.wikikb build --out trwiki.db trwiki_content-$D-*.json.bz2   # birkaç dakika
+python -m o1evl.wikikb search --db trwiki.db "Ampulü kim icat etti?"        # deneme
+
+# Karta kopyala
+ssh <kullanıcı>@<kartın adresi> mkdir -p kb
+scp trwiki.db <kullanıcı>@<kartın adresi>:kb/trwiki.db
+```
+
+`scripts/o1_serve.sh`, `~/kb/trwiki.db` varsa bilgi tabanını 8081 portunda kendisi başlatır; arayüzdeki
+"Vikipedi" düğmesi yeşil olur. Başka bir yol için `KB_DB=/yol/trwiki.db`. Vikipedi içeriği CC BY-SA
+lisanslıdır; arayüz her cevabın kaynak maddesine bağlantı verir.
+
+### 6. Açılışta kendiliğinden başlasın (isteğe bağlı)
 
 `/etc/systemd/system/t3-gemstone-llm.service`:
 
@@ -111,6 +136,7 @@ Kullanıcı adı `gemstone` değilse `User=` ve yolları değiştir.
 | Sayfa hiç açılmıyor | Güvenlik duvarı açıksa portu aç: `sudo ufw allow 8080/tcp`. |
 | `failed to load model` | Model yolu yanlış ya da indirme yarım kaldı; dosya boyutunu tablodakiyle karşılaştır. |
 | Cevaplar yanlış bilgi içeriyor | 1B model genel bilgide yanılabiliyor; ölçümlerde yanlış cevaplar gördük. Kritik bilgi için kullanma. |
+| "Vikipedi" düğmesi soluk | Bilgi tabanına ulaşılamıyor: `~/kb/trwiki.db` var mı, 8081 portu açık mı (`ss -ltn`)? Arayüzde Ayarlar'dan adresi değiştirebilirsin. |
 | Kart çok ısınıyor | Soğutucu ve fan tak; uzun yükte kartı kapalı kutuda çalıştırma. |
 
 ## English
@@ -128,4 +154,7 @@ llama.cpp build.
    step 3). The table above lists the other measured models and their sources.
 5. **Serve:** clone this repository and run `scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf`, then
    open `http://<board address>:8080` from any device on the same network. There is no authentication.
-6. **Start on boot (optional):** the systemd unit in step 5 above.
+6. **Wikipedia knowledge base (optional, recommended):** download the Turkish CirrusSearch dump
+   (2.16 GB), build the index with `python -m o1evl.wikikb build` (512 MB) and copy it to `~/kb/trwiki.db`
+   on the board; `o1_serve.sh` then serves it on port 8081. Commands in step 5 above.
+7. **Start on boot (optional):** the systemd unit in step 6 above.

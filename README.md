@@ -16,6 +16,9 @@ Bütün hız ve bellek rakamları O1'de ölçüldü.
 - Kartın sunduğu, bağımlılıksız tek dosyalık sohbet arayüzü (`web/chat.html`): akışlı cevap, Markdown,
   her cevabın altında istem okuma ve token üretimi zaman çizgisi, hız ve süre ölçümleri, kayıtlı sohbet,
   yeniden üretme, açık ve koyu tema, mobil görünüm.
+- Kartın içinde çevrimdışı Türkçe Vikipedi (687 bin madde, 512 MB): soru önce aranır, model cevabı
+  bulunan maddeden yazar, kaynak cevabın altında görünür. O1'de 10 bilgi sorusunda doğru cevap 5'ten 9'a
+  çıktı; bedeli ilk tokenden önce yaklaşık 10 sn ([ölçüm](docs/llm-bench.md#vikipedi-bilgi-tabanı-2026-12-21)).
 - O1'de 7 modelin ölçümü: hız, tepe bellek, çekirdek ölçeklemesi, nicemleme ve repack etkisi,
   Türkçe/İngilizce örnek cevaplar ([sonuçlar](docs/llm-bench.md)).
 - TIDL hızlandırıcının neden LLM çalıştıramadığının belgelerle incelemesi ([docs/tidl-llm.md](docs/tidl-llm.md)).
@@ -83,6 +86,9 @@ plain language. Every speed and memory figure was measured on the O1.
 - A dependency-free, single-file chat UI the board serves itself (`web/chat.html`): streaming replies,
   Markdown, a per-answer timeline of prompt reading and token generation, speed and latency figures,
   saved conversation, regenerate, light and dark themes, mobile layout.
+- Offline Turkish Wikipedia on the board (687k articles, 512 MB): the question is looked up first, the
+  model answers from the passages found, and the sources show under the answer. On 10 fact questions
+  on the O1, correct answers went from 5 to 9, for about 10 s more before the first token.
 - Seven models measured on the O1: speed, peak memory, thread scaling, quantisation and repack effects,
   Turkish/English sample answers ([results](docs/llm-bench.md)).
 - Why the TIDL accelerator cannot run an LLM, from TI's own operator documentation ([docs/tidl-llm.md](docs/tidl-llm.md)).

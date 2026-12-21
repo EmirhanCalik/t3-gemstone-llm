@@ -129,8 +129,30 @@ Model gerçek bilgilerde hâlâ yanılabiliyor: bir denemede ampulü Nikola Tesl
 
 İsteme model adını yazınca model adını bozdu ("Graphene-3-1B", "Gème-3-1B"); varsayılandan çıkarıldı.
 Bilgi hataları istemden bağımsız sürüyor: "en büyük gezegen Güneş'tir", ampul için Isaac Newton.
-Önbellek işe yaramadı: sistem istemi her istekte baştan okundu. Gemma 3'ün kayan pencereli
-dikkatinden (SWA) olabilir; `--swa-full` ölçülmedi. Qwen3-1.7B ile aynı soru seti ölçülmedi.
+**İstem önbelleği ve `--swa-full` (2026-12-21).** Gemma 3 kayan pencereli dikkat (SWA) kullanıyor.
+llama-server bu yüzden varsayılan ayarda sohbetler arasında istemi paylaşmıyor (`prompt sharing between
+slots is disabled: not supported with a sliding window, it needs --swa-full`). Aynı sistem istemiyle:
+
+| Durum | Varsayılan | `--swa-full` |
+|---|---|---|
+| Yeni sohbetin ilk sorusu | 62 token, 3,9 sn (önbellek yok) | 13 token, 0,9 sn (47 token önbellekten) |
+| Aynı sohbette ikinci soru | 34 token, 2,3 sn | 19 token, 1,3 sn |
+| Sunucu belleği (RSS) | 1512 MB | 1540 MB |
+
+`scripts/o1_serve.sh` artık `--swa-full` ile başlatıyor.
+
+**gemma-3-1b ve Qwen3-1.7B, aynı 6 soru (kısa kimlik istemi, sıcaklık 0,5).**
+
+| | gemma-3-1b-it-Q4_0 (`--swa-full`) | Qwen3-1.7B-Q4_0 (`-rea off`) |
+|---|---|---|
+| Doğru bilgi (5 soru) | 3: Güneş'i gezegen saydı, ampule uydurma isim verdi | 4: ampule yanlış isim verdi |
+| İstem okuma (ilk soru sonrası) | 0,9-1,2 sn | 2,5-3,0 sn |
+| Üretim | 5,3 token/sn | 2,9 token/sn |
+| Sunucu belleği (RSS) | 1551 MB | 2007 MB (boşta 875 MB kaldı) |
+
+Fark bu küçük sette tek soru. Gemma iki kat hızlı ve görüntü modeline daha çok bellek bırakıyor:
+**varsayılan gemma-3-1b-it-Q4_0 kalıyor.** Doğruluk öncelikliyse Qwen3-1.7B, `EXTRA="-rea off"` ile
+çalışır. İki model de genel bilgide yanılıyor; kritik bilgi için kullanılmamalı.
 
 ## Summary (EN)
 

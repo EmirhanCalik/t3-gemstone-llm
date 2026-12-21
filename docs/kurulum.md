@@ -70,8 +70,10 @@ git clone https://github.com/EmirhanCalik/t3-gemstone-llm ~/t3-gemstone-llm
 `server is listening on http://0.0.0.0:8080` satırı görününce, aynı ağdaki bir cihazda
 `http://<kartın adresi>:8080` adresini aç. Kartın adresini `hostname -I` gösterir.
 
-Ayarlar: `PORT`, `CTX` (bağlam, varsayılan 4096), `THREADS` (varsayılan 4) ortam değişkenleriyle
-değişir, örneğin `PORT=9000 scripts/o1_serve.sh`. Sunucuda kimlik doğrulama yok; yalnızca güvendiğin
+Ayarlar: `PORT`, `CTX` (bağlam, varsayılan 4096), `THREADS` (varsayılan 4) ve `EXTRA` (ek
+llama-server bayrakları) ortam değişkenleriyle değişir, örneğin `PORT=9000 scripts/o1_serve.sh`.
+Qwen3 modellerinde düşünme modunu kapat:
+`EXTRA="-rea off" scripts/o1_serve.sh ~/models/Qwen3-1.7B-Q4_0.gguf`. Sunucuda kimlik doğrulama yok; yalnızca güvendiğin
 bir ağda aç.
 
 ### 5. Açılışta kendiliğinden başlasın (isteğe bağlı)

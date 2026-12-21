@@ -4,8 +4,11 @@
 #   scripts/o1_serve.sh [model.gguf]
 #
 # Env: LLAMA_BIN (~/llama.cpp/build/bin), HOST (0.0.0.0), PORT (8080), CTX (4096), THREADS (4),
-#      EXTRA (more llama-server flags, e.g. "-rea off" for Qwen3).
+#      EXTRA (more llama-server flags, e.g. "-rea off" for Qwen3),
+#      KB_DB (~/kb/trwiki.db), KB_PORT (8081).
 # Then open http://<board address>:8080 from any device on the same network.
+# If KB_DB exists, the Wikipedia knowledge base is served on KB_PORT and the chat uses it
+# (build it with: python -m o1evl.wikikb build, see docs/kurulum.md).
 # There is no authentication: use it on a network you trust.
 set -euo pipefail
 
@@ -16,11 +19,25 @@ HOST=${HOST:-0.0.0.0}
 PORT=${PORT:-8080}
 CTX=${CTX:-4096}
 THREADS=${THREADS:-4}
+KB_DB=${KB_DB:-$HOME/kb/trwiki.db}
+KB_PORT=${KB_PORT:-8081}
 
 # Serve only the page, not the rest of the repository.
 WEB=$(mktemp -d)
-trap 'rm -rf "$WEB"' EXIT
+KB_PID=
+cleanup() {
+  if [ -n "$KB_PID" ]; then kill "$KB_PID" 2>/dev/null || true; fi
+  rm -rf "$WEB"
+}
+trap cleanup EXIT
 cp "$REPO/web/chat.html" "$WEB/index.html"
+
+if [ -f "$KB_DB" ]; then
+  PYTHONPATH="$REPO/src" python3 -m o1evl.wikikb serve --db "$KB_DB" --host "$HOST" --port "$KB_PORT" &
+  KB_PID=$!
+else
+  echo "No knowledge base at $KB_DB: the chat runs without Wikipedia." >&2
+fi
 
 # --swa-full: Gemma 3 uses sliding-window attention, and without a full-size cache llama-server
 # re-reads the whole prompt on every new chat. Measured on the O1: a new chat's prompt went from

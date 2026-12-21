@@ -1,6 +1,11 @@
 import { test, expect } from "@playwright/test";
 
 const SERVER = "http://llm.test";
+const KB = "http://llm.test:8081";
+const AMPUL = [
+  { title: "Ampul", text: "Ampul, Thomas Edison'un 1879'da geliştirdiği aydınlatma aracıdır.", url: "https://tr.wikipedia.org/wiki/Ampul" },
+  { title: "Thomas Edison", text: "Thomas Alva Edison, Amerikalı mucittir.", url: "https://tr.wikipedia.org/wiki/Thomas_Edison" },
+];
 
 /** Server-sent events body as llama-server streams it. */
 function sse(pieces, timings = { prompt_n: 12, prompt_per_second: 25.1, predicted_n: pieces.length, predicted_per_second: 6.8 }) {
@@ -10,8 +15,20 @@ function sse(pieces, timings = { prompt_n: 12, prompt_per_second: 25.1, predicte
 }
 
 /** Mock llama-server. Returns the list of chat request bodies the page sent. */
-async function mockServer(page, { healthy = true, reply = ["Merhaba", "!"], status = 200 } = {}) {
+async function mockServer(page, { healthy = true, reply = ["Merhaba", "!"], status = 200, kb = null } = {}) {
   const requests = [];
+  requests.kb = [];
+  // Knowledge base next to the server on :8081. null: unreachable. Array or function: search hits.
+  await page.route(`${KB}/**`, (route) => {
+    if (kb === null) return route.abort("connectionrefused");
+    const url = new URL(route.request().url());
+    if (url.pathname === "/health") return route.fulfill({ json: { status: "ok" } });
+    requests.kb.push(url.searchParams.get("q"));
+    if (kb === "error") return route.fulfill({ status: 500, json: { error: "boom" } });
+    if (kb === "smalltalk") return route.fulfill({ json: { results: [], terms: [], ms: 0.1 } });
+    const results = typeof kb === "function" ? kb(url.searchParams.get("q")) : kb;
+    return route.fulfill({ json: { results, terms: ["x"], ms: 3.2 } });
+  });
   await page.route(`${SERVER}/health`, (route) =>
     healthy ? route.fulfill({ json: { status: "ok" } }) : route.abort("connectionrefused"));
   await page.route(`${SERVER}/props`, (route) =>
@@ -314,4 +331,120 @@ test("a long history is trimmed from the oldest turn, then kept stable", async (
   expect(second[0].content.startsWith("soru 3")).toBe(true);
   expect(second.slice(0, first.length)).toEqual([...first.slice(0, -1), first.at(-1)]);
   await expect(page.locator(".user")).toHaveCount(5);
+});
+
+test.describe("Wikipedia knowledge base", () => {
+  async function askAmpul(page) {
+    const input = page.getByRole("textbox", { name: "Mesaj" });
+    await input.fill("Ampulü kim icat etti?");
+    await input.press("Enter");
+  }
+
+  test("the toggle is off and disabled when the knowledge base is unreachable", async ({ page }) => {
+    const requests = await mockServer(page);
+    await open(page);
+    const toggle = page.getByRole("button", { name: "Vikipedi" });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await askAmpul(page);
+    await expect(page.locator(".answer")).toHaveText("Merhaba!");
+    expect(requests.kb).toEqual([]);
+    expect(requests[0].messages.at(-1).content).toBe("Ampulü kim icat etti?");
+  });
+
+  test("answers are grounded in the found articles and cite them", async ({ page }) => {
+    const requests = await mockServer(page, { kb: AMPUL, reply: (n) => [n === 1 ? "Thomas Edison." : "Ankara."] });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "true");
+    await askAmpul(page);
+
+    const answer = page.locator(".answer").last();
+    await expect(answer).toContainText("Thomas Edison.");
+    await expect(answer.locator(".sources")).toHaveText("Kaynak: Ampul, Thomas Edison (Vikipedi)");
+    await expect(answer.getByRole("link", { name: "Ampul" })).toHaveAttribute("href", "https://tr.wikipedia.org/wiki/Ampul");
+    await expect(page.locator(".stats").last()).toContainText("Arama");
+
+    expect(requests.kb).toEqual(["Ampulü kim icat etti?"]);
+    const sent = requests[0].messages.at(-1).content;
+    expect(sent.startsWith("Bilgi:\nAmpul: Ampul, Thomas Edison'un 1879'da")).toBe(true);
+    expect(sent).toContain("\n\nThomas Edison: Thomas Alva Edison");
+    expect(sent).toContain("Bu bilgiye dayanarak soruyu kendi cümlelerinle");
+    expect(sent.endsWith("Soru: Ampulü kim icat etti?")).toBe(true);
+
+    // The history keeps the plain question; only the newest turn carries the articles.
+    const input = page.getByRole("textbox", { name: "Mesaj" });
+    await input.fill("Türkiye'nin başkenti?");
+    await input.press("Enter");
+    await expect(page.locator(".answer").last()).toContainText("Ankara.");
+    const second = requests[1].messages;
+    expect(second.find((m) => m.role === "user").content).toBe("Ampulü kim icat etti?");
+    expect(second.at(-1).content).toContain("Soru: Türkiye'nin başkenti?");
+
+    await page.reload();
+    await expect(page.locator(".sources").first()).toHaveText("Kaynak: Ampul, Thomas Edison (Vikipedi)");
+  });
+
+  test("turning the toggle off sends the plain question and is remembered", async ({ page }) => {
+    const requests = await mockServer(page, { kb: AMPUL });
+    await open(page);
+    const toggle = page.getByRole("button", { name: "Vikipedi" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await askAmpul(page);
+    await expect(page.locator(".answer")).toHaveText("Merhaba!");
+    expect(requests.kb).toEqual([]);
+    expect(requests[0].messages.at(-1).content).toBe("Ampulü kim icat etti?");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("no matching article says so and asks the plain question", async ({ page }) => {
+    const requests = await mockServer(page, { kb: [] });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "true");
+    await askAmpul(page);
+    await expect(page.locator(".sources")).toHaveText(/ilgili madde bulunamadı/);
+    expect(requests[0].messages.at(-1).content).toBe("Ampulü kim icat etti?");
+  });
+
+  test("small talk is not looked up and shows no source line", async ({ page }) => {
+    const requests = await mockServer(page, { kb: "smalltalk" });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "true");
+    const input = page.getByRole("textbox", { name: "Mesaj" });
+    await input.fill("Selam");
+    await input.press("Enter");
+    await expect(page.locator(".answer")).toHaveText("Merhaba!");
+    await expect(page.locator(".sources")).toHaveCount(0);
+    await expect(page.locator(".stats")).not.toContainText("Arama");
+    expect(requests[0].messages.at(-1).content).toBe("Selam");
+  });
+
+  test("a failing search still answers, with a note", async ({ page }) => {
+    const requests = await mockServer(page, { kb: "error" });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "true");
+    await askAmpul(page);
+    await expect(page.locator(".answer")).toContainText("Merhaba!");
+    await expect(page.locator(".note")).toHaveText("Vikipedi'ye ulaşılamadı; cevap modelin kendi bilgisinden.");
+    expect(requests[0].messages.at(-1).content).toBe("Ampulü kim icat etti?");
+  });
+
+  test("a custom knowledge base address is used", async ({ page }) => {
+    const requests = await mockServer(page);
+    const seen = [];
+    await page.route("http://kb.other.test/**", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/health") return route.fulfill({ json: { status: "ok" } });
+      seen.push(url.searchParams.get("q"));
+      return route.fulfill({ json: { results: AMPUL.slice(0, 1), ms: 1 } });
+    });
+    await open(page, { kbServer: "http://kb.other.test/" });
+    await expect(page.getByRole("button", { name: "Vikipedi" })).toHaveAttribute("aria-pressed", "true");
+    await askAmpul(page);
+    await expect(page.locator(".sources")).toHaveText("Kaynak: Ampul (Vikipedi)");
+    expect(seen).toEqual(["Ampulü kim icat etti?"]);
+    expect(requests.kb).toEqual([]);
+  });
 });

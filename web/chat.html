@@ -190,6 +190,17 @@
   @keyframes hop { 0%, 60%, 100% { transform: rotate(45deg) translateY(0); opacity: .5; } 30% { transform: rotate(45deg) translateY(-6px); opacity: 1; } }
   .error { color: var(--amber); margin: 10px 0 0; }
   .note { color: var(--muted); margin: 10px 0 0; font-style: italic; }
+  .sources { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+  .sources a { color: var(--amethyst); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--amethyst) 40%, transparent); }
+  .sources a:hover { border-bottom-color: currentColor; }
+  .kb {
+    flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: none; border-radius: 999px; padding: 5px 11px; font-size: 13px; color: var(--muted);
+    transition: color .2s, border-color .2s, background .2s;
+  }
+  .kb svg { width: 14px; height: 14px; }
+  .kb[aria-pressed="true"] { color: var(--malachite); border-color: color-mix(in srgb, var(--malachite) 55%, transparent); background: color-mix(in srgb, var(--malachite) 10%, transparent); }
+  .kb:disabled { opacity: .45; cursor: default; }
 
   /* Token timeline: prompt reading as a bar, every generated token as a tick */
   .trace { position: relative; height: 22px; margin-top: 14px; }
@@ -348,6 +359,10 @@
   <form id="composer" autocomplete="off">
     <div class="field">
       <textarea id="input" rows="1" placeholder="Bir şey sor" aria-label="Mesaj"></textarea>
+      <button class="kb" id="kb-toggle" type="button" aria-pressed="false" disabled title="Bilgi tabanı aranıyor">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/></svg>
+        Vikipedi
+      </button>
       <button class="send" id="send" type="submit" disabled>
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 8.5 14 2l-3.5 12-2.8-4.7z"/></svg>
         <span id="send-label">Gönder</span>
@@ -375,6 +390,10 @@
     <label>Sistem istemi
       <textarea id="set-system" spellcheck="false"></textarea>
       <small>Modelin her sohbette uyduğu talimat. <code>{model}</code> yerine sunucudaki model adı yazılır. Boş bırakılabilir.</small>
+    </label>
+    <label>Vikipedi bilgi tabanı adresi
+      <input id="set-kb" type="url" spellcheck="false">
+      <small>Boş bırakılırsa sunucu adresinin 8081 portu kullanılır.</small>
     </label>
     <p class="server-info" id="server-info"></p>
     <div class="actions">
@@ -456,6 +475,8 @@ function renderMarkdown(src) {
 const servedByBoard = location.protocol.startsWith("http") && !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 const DEFAULTS = {
   server: servedByBoard ? location.origin : "http://192.168.137.50:8080",
+  kb: true,
+  kbServer: "",
   maxTokens: 384,
   temperature: 0.5,
   // Measured on the O1: a longer prompt made gemma-3-1b greet and hedge in every answer, and naming the
@@ -475,6 +496,11 @@ if (OLD_SYSTEMS.includes(settings.system)) settings.system = DEFAULTS.system;
 /** The system prompt with {model} filled in from the server, so it stays true when the model changes. */
 const systemPrompt = () => settings.system.trim().replaceAll("{model}", serverInfo.model || "küçük bir dil modeli");
 const baseUrl = () => settings.server.replace(/\/+$/, "");
+/** The knowledge base runs next to llama-server on port 8081 unless set otherwise. */
+function kbUrl(s = settings) {
+  if (s.kbServer && s.kbServer.trim()) return s.kbServer.trim().replace(/\/+$/, "");
+  try { const u = new URL(s.server); u.port = "8081"; return u.origin; } catch { return ""; }
+}
 
 /* ---------- Formatting ---------- */
 const nf1 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -503,7 +529,52 @@ function contextMessages() {
   }
   return history.slice(contextStart);
 }
-const serverInfo = { model: null, ctx: null };
+const serverInfo = { model: null, ctx: null, kb: false };
+const kbBtn = $("kb-toggle");
+const kbOn = () => settings.kb && serverInfo.kb;
+
+function updateKb() {
+  kbBtn.disabled = !serverInfo.kb;
+  kbBtn.setAttribute("aria-pressed", String(kbOn()));
+  kbBtn.title = !serverInfo.kb ? "Vikipedi bilgi tabanına ulaşılamadı"
+    : kbOn() ? "Cevaplar Vikipedi'ye dayanıyor. Kapatmak için tıkla." : "Model kendi bilgisiyle cevaplıyor. Vikipedi'yi açmak için tıkla.";
+}
+
+async function probeKb() {
+  const url = kbUrl();
+  try {
+    const r = await fetch(url + "/health", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    serverInfo.kb = !!url && r.ok;
+  } catch { serverInfo.kb = false; }
+  updateKb();
+}
+
+/** The best Wikipedia passages for the question; throws when the knowledge base is unreachable. */
+async function lookUp(question, signal) {
+  const timeout = AbortSignal.timeout(4000);
+  const both = AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal;
+  const r = await fetch(`${kbUrl()}/search?k=2&q=${encodeURIComponent(question)}`, { signal: both });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const data = await r.json();
+  // No search words (small talk such as "Selam"): nothing was looked up, so say nothing about it.
+  return { hits: data.results || [], searched: !data.terms || data.terms.length > 0 };
+}
+
+/** The question with the articles placed before it, so the model answers from them. */
+function groundedQuestion(question, hits) {
+  // The instruction comes after the passages, right before the question: a 1B model follows the
+  // last thing it read, and with a "Vikipedi, <title>:" label first it copied the label into its answer.
+  const facts = hits.map((h) => `${h.title}: ${h.text}`).join("\n\n");
+  return "Bilgi:\n" + facts + "\n\nBu bilgiye dayanarak soruyu kendi cümlelerinle, kısaca cevapla. " +
+    "Bilgide cevap yoksa bunu söyle.\nSoru: " + question;
+}
+
+function sourcesHtml(sources) {
+  if (!sources) return "";
+  if (!sources.length) return '<p class="sources">Vikipedi\'de ilgili madde bulunamadı; cevap modelin kendi bilgisinden.</p>';
+  const links = sources.map((s) => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)}</a>`);
+  return `<p class="sources">Kaynak: ${links.join(", ")} (Vikipedi)</p>`;
+}
 
 function setDevice(state, html) {
   $("dot").className = "dot" + (state ? " " + state : "");
@@ -560,6 +631,7 @@ function showEmpty() {
 
 function statsHtml(s, live) {
   const items = [];
+  if (s.kbMs != null) items.push(["", "Arama", s.kbMs < 1000 ? Math.round(s.kbMs) + " ms" : sec(s.kbMs)]);
   if (s.ttft != null) items.push(["", "İlk token", sec(s.ttft)]);
   if (s.tokens) items.push(["", "Token", String(s.tokens)]);
   if (s.tps) items.push(["speed", "Hız", nf1.format(s.tps) + " token/sn"]);
@@ -638,7 +710,7 @@ function renderSaved() {
   for (const entry of history) {
     if (entry.role === "user") { addUserTurn(entry.content); continue; }
     const view = addBotTurn();
-    view.answer.innerHTML = renderMarkdown(entry.content);
+    view.answer.innerHTML = renderMarkdown(entry.content) + sourcesHtml(entry.sources);
     const s = entry.stats || {};
     if (s.stamps) drawTrace(view, s.ttft ?? 0, s.stamps, s.total ?? 1);
     view.stats.innerHTML = statsHtml(s, false);
@@ -665,6 +737,7 @@ async function ask() {
 
   const t0 = performance.now();
   let first = null, answer = "", timings = null, stopped = false, failed = null;
+  let phase = kbOn() ? "search" : "prompt", sources = null, kbMs = null, kbNote = null;
   const stamps = [];
   let shown = null;
   const paint = (live) => {
@@ -672,7 +745,7 @@ async function ask() {
     const follow = nearBottom();
     let html;
     if (answer) html = renderMarkdown(answer) + (live ? '<span class="caret"></span>' : "");
-    else if (live) html = `<p class="waiting"><span class="facets"><i></i><i></i><i></i></span>${first === null ? "İstem okunuyor" : "Üretiliyor"}</p>`;
+    else if (live) html = `<p class="waiting"><span class="facets"><i></i><i></i><i></i></span>${phase === "search" ? "Vikipedi'de aranıyor" : first === null ? "İstem okunuyor" : "Üretiliyor"}</p>`;
     else html = "";
     if (html !== shown) { view.answer.innerHTML = html; shown = html; }
     drawTrace(view, first === null ? now : first, stamps, now);
@@ -683,6 +756,7 @@ async function ask() {
       tps: timings ? timings.predicted_per_second : (stamps.length > 1 && genMs > 0 ? (stamps.length - 1) / (genMs / 1000) : null),
       total: now,
       promptTokens: timings ? timings.prompt_n : null,
+      kbMs,
     };
     view.stats.innerHTML = statsHtml(stats, live);
     if (follow) toBottom();
@@ -692,6 +766,22 @@ async function ask() {
   const timer = setInterval(() => paint(true), 200);
 
   try {
+    if (phase === "search") {
+      const last = messages[messages.length - 1];
+      const k0 = performance.now();
+      try {
+        const { hits, searched } = await lookUp(last.content, controller.signal);
+        if (searched) {
+          kbMs = performance.now() - k0;
+          sources = hits.map((h) => ({ title: h.title, url: h.url }));
+        }
+        if (hits.length) last.content = groundedQuestion(last.content, hits);
+      } catch (e) {
+        if (controller.signal.aborted) throw e;
+        kbNote = "Vikipedi'ye ulaşılamadı; cevap modelin kendi bilgisinden.";
+      }
+      phase = "prompt";
+    }
     const r = await fetch(baseUrl() + "/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -750,8 +840,11 @@ async function ask() {
     if (!answer) { view.trace.remove(); view.stats.remove(); probeServer(); }
   }
   if (stopped) view.answer.insertAdjacentHTML("beforeend", '<p class="note">Durduruldu.</p>');
+  if (answer && sources) view.answer.insertAdjacentHTML("beforeend", sourcesHtml(sources));
+  if (kbNote) view.answer.insertAdjacentHTML("beforeend", `<p class="note">${kbNote}</p>`);
   if (answer) {
     const entry = { role: "assistant", content: answer, stats: { ...stats, stamps: stamps.map((t) => Math.round(t)) } };
+    if (sources) entry.sources = sources;
     history.push(entry);
     saveChat();
     addTools(view, entry);
@@ -814,6 +907,7 @@ const dialog = $("settings");
 function fillSettings(s) {
   $("set-server").value = s.server; $("set-max").value = s.maxTokens;
   $("set-temp").value = s.temperature; $("set-system").value = s.system;
+  $("set-kb").value = s.kbServer || ""; $("set-kb").placeholder = kbUrl({ ...s, kbServer: "" });
   $("server-info").textContent = serverInfo.model ? `Bağlı model: ${serverInfo.model}${serverInfo.ctx ? ", bağlam " + serverInfo.ctx : ""}.` : "";
 }
 $("open-settings").addEventListener("click", () => { fillSettings(settings); dialog.showModal(); });
@@ -825,14 +919,24 @@ $("settings-form").addEventListener("submit", (e) => {
     maxTokens: Number($("set-max").value) || DEFAULTS.maxTokens,
     temperature: $("set-temp").value === "" ? DEFAULTS.temperature : Number($("set-temp").value),
     system: $("set-system").value,
+    kb: settings.kb,
+    kbServer: $("set-kb").value.trim(),
   };
   localStorage.setItem(STORE, JSON.stringify(settings));
   probeServer();
+  probeKb();
+});
+
+kbBtn.addEventListener("click", () => {
+  settings.kb = !settings.kb;
+  localStorage.setItem(STORE, JSON.stringify(settings));
+  updateKb();
 });
 
 window.t3llm = { renderMarkdown, escapeHtml };
 renderSaved();
 probeServer();
+probeKb();
 input.focus();
 </script>
 </body>

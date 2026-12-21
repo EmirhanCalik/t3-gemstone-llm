@@ -221,12 +221,37 @@ test.describe("renderMarkdown", () => {
     ["2 * 3 * 4", "<p>2 * 3 * 4</p>"],
     ["satır\nalt satır", "<p>satır<br>alt satır</p>"],
     ["```\nkapanmamış", "<pre><code>kapanmamış</code></pre>"],
+    ["| A | B |\n|---|:-:|\n| **1** | 2 |", '<div class="table-wrap"><table><thead><tr><th>A</th><th>B</th></tr></thead>' +
+      "<tbody><tr><td><strong>1</strong></td><td>2</td></tr></tbody></table></div>"],
+    ["a | b", "<p>a | b</p>"],
+    ["| tek satır |", "<p>| tek satır |</p>"],
   ];
   for (const [src, html] of cases) {
     test(`renders ${JSON.stringify(src)}`, async ({ page }) => {
       expect(await page.evaluate((s) => window.t3llm.renderMarkdown(s), src)).toBe(html);
     });
   }
+});
+
+test("on a phone nothing is wider than the screen, with the KB on and a wide answer", async ({ page }) => {
+  const long = "x".repeat(160);
+  await mockServer(page, {
+    kb: [{ title: "Edge", text: "Edge AI.", url: "https://tr.wikipedia.org/wiki/Edge" }],
+    reply: ["| Özellik | Bulut | Edge |\n|---|---|---|\n| Gizlilik | Veri dışarı çıkar | Veri cihazda kalır |\n\n```\n" + long + "\n```\n" + long],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.locator("#kb-toggle")).toBeVisible();
+  const widest = () => page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await widest()).toBeLessThanOrEqual(390);
+  const input = page.getByRole("textbox", { name: "Mesaj" });
+  await input.fill("Edge AI nedir? " + long);
+  await input.press("Enter");
+  await expect(page.locator(".answer table")).toBeVisible();
+  await expect(page.locator(".turn.live")).toHaveCount(0);
+  expect(await widest()).toBeLessThanOrEqual(390);
+  await page.locator("#open-settings").click();
+  expect(await widest()).toBeLessThanOrEqual(390);
 });
 
 test("conversation survives a reload", async ({ page }) => {

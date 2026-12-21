@@ -53,7 +53,7 @@
   body {
     margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.62 var(--text);
-    display: grid; grid-template-rows: auto 1fr auto;
+    display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); /* nothing widens the page */
     -webkit-font-smoothing: antialiased; overflow: hidden;
   }
   button, input, textarea { font: inherit; color: inherit; }
@@ -94,6 +94,7 @@
     display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
     background: var(--surface); border: 1px solid var(--line);
     font: 14px/1.2 var(--display); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0;
+    position: relative; overflow: hidden; /* holds the visually hidden text on phones */
   }
   .status strong { color: var(--ink); font-weight: 600; }
   #device-text { display: inline-flex; gap: 6px; flex-wrap: wrap; }
@@ -160,7 +161,7 @@
     background: var(--btn); color: #fff; border-radius: 18px 18px 6px 18px;
     padding: 10px 16px; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow);
   }
-  .bot { display: grid; grid-template-columns: 32px 1fr; gap: 12px; }
+  .bot { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
   .avatar { width: 32px; height: 30px; margin-top: 2px; }
   .turn.live .avatar { animation: pulse 1.2s ease-in-out infinite; }
   .bubble {
@@ -179,6 +180,11 @@
   .answer code { font: 14px var(--code); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
   .answer pre { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
   .answer pre code { border: 0; padding: 0; background: none; }
+  .table-wrap { overflow-x: auto; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .answer table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  .answer th, .answer td { padding: 7px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: normal; } /* words stay whole; the wrapper scrolls */
+  .answer th { font-weight: 600; background: var(--surface); }
+  .answer tr:last-child td { border-bottom: 0; }
   .answer blockquote { border-left: 3px solid var(--amethyst); padding-left: 12px; color: var(--muted); }
   .answer a { color: var(--amethyst); }
   .caret { display: inline-block; width: .5em; height: 1.05em; vertical-align: -0.18em; margin-left: 2px; border-radius: 2px; background: var(--gem); animation: blink 1s steps(2) infinite; }
@@ -275,7 +281,7 @@
     .status { padding: 8px; }
     .ghost { padding: 8px; }
     .ghost .label { display: none; }
-    .bot { grid-template-columns: 1fr; }
+    .bot { grid-template-columns: minmax(0, 1fr); }
     .avatar { display: none; }
     .user { max-width: 92%; }
     .hint { display: none; }
@@ -444,6 +450,19 @@ function renderMarkdown(src) {
     }
     let m;
     if (!line.trim()) { flushPara(); flushList(); continue; }
+    // Table: a "| a | b |" row followed by a "|---|---|" separator row.
+    if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])) {
+      flushPara(); flushList();
+      const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => renderInline(c.trim()));
+      const head = cells(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(cells(lines[i++]));
+      i--;
+      out.push('<div class="table-wrap"><table><thead><tr>' + head.map((c) => `<th>${c}</th>`).join("") + "</tr></thead><tbody>" +
+        rows.map((r) => "<tr>" + head.map((_, k) => `<td>${r[k] ?? ""}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>");
+      continue;
+    }
     if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
       flushPara(); flushList();
       const level = Math.min(m[1].length + 2, 5);

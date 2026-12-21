@@ -22,7 +22,7 @@ import sqlite3
 import sys
 import time
 import unicodedata
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,6 +46,7 @@ STOPWORDS = frozenset(
     acaba ama ve veya ile ya da de da mi mı mu mü mid mıd ne neden nedir nelerdir nerede neresi
     nereye nasıl niçin niye kim kimdir kimin kime hangi hangisi hangisidir kaç kaçta kaçıncı ne
     zaman bir bu şu o bunlar şunlar onlar ben sen biz siz için gibi kadar çok en daha midir
+    buldu bulan bulmuş bulundu
     mıdır mudur müdür var yok olan oldu olur olarak etti eder eden yaptı yapar bana bize lütfen
     anlat açıkla söyle hakkında bilgi ver verir misin musun the a an of is are was who what when
     where which how why
@@ -169,7 +170,36 @@ def stem(word: str) -> str:
     return word[:5]
 
 
-def query_terms(question: str) -> list[str]:
+# A vowel suffix softens the last consonant (elektrik, elektriği; mikroskop, mikroskobu).
+SOFTENED = {"ğ": "k", "b": "p", "d": "t", "c": "ç"}
+
+
+def title_root(db: sqlite3.Connection, word: str) -> str:
+    """The longest front part of the word that is an article title, else its stem.
+
+    Five letters are too few for some words: "penisilini" and "penis" share them. The titles
+    tell where the root ends, so "penisilini" searches "penisilin".
+    """
+    if any(word.endswith(e) and len(word) - len(e) >= 3 for e in VERB_ENDINGS):
+        return stem(word)
+
+    def is_title(text: str) -> bool:
+        rows = db.execute(
+            "SELECT title FROM pages WHERE pages MATCH ? LIMIT 200", (f'title : ^"{text}"',)
+        )
+        return any(fold(t) == fold(text) for (t,) in rows)
+
+    for n in range(len(word), 5, -1):
+        front = word[:n]
+        if is_title(front):
+            return front
+        hard = SOFTENED.get(front[-1])
+        if hard and is_title(front[:-1] + hard):
+            return front[:-1]  # the part both spellings share
+    return stem(word)
+
+
+def query_terms(question: str, root: Callable[[str], str] = stem) -> list[str]:
     # Lower-case the way SQLite's unicode61 tokenizer does (I -> i), but keep İ one letter.
     # The suffix after an apostrophe (Ay'a, Türkiye'nin) is grammar, not a search word.
     text = re.sub(r"['’]\w+", "", question.replace("İ", "i").lower())
@@ -178,19 +208,19 @@ def query_terms(question: str) -> list[str]:
     for w in words:
         if w in STOPWORDS or len(w) < 2:
             continue
-        t = stem(w)
+        t = root(w)
         if t not in terms:
             terms.append(t)
     return terms
 
 
-def fts_terms(question: str) -> list[str]:
+def fts_terms(terms: list[str]) -> list[str]:
     """FTS5 terms: prefix search, except two-letter words (Ay, su) which must match whole."""
-    return [f'"{t}"' if len(t) <= 2 else f'"{t}"*' for t in query_terms(question)]
+    return [f'"{t}"' if len(t) <= 2 else f'"{t}"*' for t in terms]
 
 
 def match_expression(question: str, op: str = "OR") -> str | None:
-    terms = fts_terms(question)
+    terms = fts_terms(query_terms(question))
     return f" {op} ".join(terms) if terms else None
 
 
@@ -249,7 +279,8 @@ def search(db: sqlite3.Connection, question: str, k: int = 2, budget: int = BUDG
     Ranking is BM25 with the title weighted over redirects over the body, plus how many pages
     link to the article, so 'Ampul' beats a village that happens to mention a lamp.
     """
-    terms = fts_terms(question)
+    words = query_terms(question, lambda w: title_root(db, w))
+    terms = fts_terms(words)
     if not terms:
         return []
     sql = (
@@ -263,7 +294,6 @@ def search(db: sqlite3.Connection, question: str, k: int = 2, budget: int = BUDG
         seen = {r[0] for r in rows}
         more = db.execute(sql, (" OR ".join(terms), w, k + len(rows))).fetchall()
         rows += [r for r in more if r[0] not in seen][: k - len(rows)]
-    words = query_terms(question)
     hits, left = [], budget
     for n, (title, body) in enumerate(rows):
         if left < MIN_CHARS:

@@ -238,7 +238,48 @@ def test_small_talk_is_not_searched():
 
 
 def test_two_letter_words_match_whole_words_only():
-    assert wikikb.fts_terms("Ay'a ilk ayak basan") == ['"ay"', '"ilk"*', '"ayak"*', '"basan"*']
+    assert wikikb.fts_terms(["ay", "ilk", "ayak"]) == ['"ay"', '"ilk"*', '"ayak"*']
+
+
+@pytest.fixture(scope="module")
+def roots_kb(tmp_path_factory):
+    """Articles whose titles share their first five letters."""
+    tmp = tmp_path_factory.mktemp("roots")
+    dump = write_dump(
+        tmp / "a.json.bz2",
+        [
+            doc("Bilgi", "Bilgi, öğrenme ve araştırma yoluyla elde edilen gerçektir.", links=9000),
+            doc("Bilgisayar", "Bilgisayar, verileri işleyen elektronik makinedir.", links=10),
+            doc("Elektron", "Elektron, eksi yüklü bir temel parçacıktır.", links=9000),
+            doc("Elektrik", "Elektrik, yüklü parçacıkların hareketidir.", links=10),
+        ],
+    )
+    out = str(tmp / "kb.db")
+    assert wikikb.build([dump], out, workers=1, log=lambda _: None) == 4
+    return out
+
+
+@pytest.mark.parametrize(
+    ("word", "root"),
+    [
+        ("bilgisayarı", "bilgisayar"),
+        ("bilgiyi", "bilgi"),
+        ("elektriği", "elektri"),  # k softens to ğ
+        ("fethetti", "feth"),  # compound verbs keep their own rule
+        ("kuruldu", "kurul"),  # no such title: the five-letter stem
+    ],
+)
+def test_title_root_ends_where_a_title_ends(roots_kb, word, root):
+    with closing(wikikb.open_readonly(roots_kb)) as db:
+        assert wikikb.title_root(db, word) == root
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [("Bilgisayarı kim buldu?", "Bilgisayar"), ("Elektriği kim buldu?", "Elektrik")],
+)
+def test_search_is_not_fooled_by_titles_sharing_five_letters(roots_kb, question, expected):
+    assert titles(roots_kb, question)[0] == expected
 
 
 def test_match_expression_is_none_without_content_words():

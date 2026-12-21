@@ -119,6 +119,19 @@ istemiyle karşılaştırması adım 4'te yapılacak.
 
 Model gerçek bilgilerde hâlâ yanılabiliyor: bir denemede ampulü Nikola Tesla'nın icat ettiğini söyledi.
 
+**Sistem istemi denemesi (gemma-3-1b-it-Q4_0, 2026-12-21, sıcaklık 0,5).** Aynı 6-8 soru üç istemle soruldu:
+
+- "Kısa ve doğru cevap ver" (eski varsayılan): tek kelimelik cevaplar ("Ankara.", "Nikola Tesla."), model kim
+  olduğunu bilmiyor. İlk token yaklaşık 1 sn.
+- Uzun, kurallı istem (yaklaşık 100 token): her cevaba selam ve "bilmiyorum" ekledi, istem okuma 6-7 sn sürdü.
+- Kısa kimlik istemi (yaklaşık 70 token, şu anki varsayılan): tam cümleli doğal cevaplar, kod örneği ve
+  maddeli liste düzgün. İstem okuma 4,4-4,9 sn.
+
+İsteme model adını yazınca model adını bozdu ("Graphene-3-1B", "Gème-3-1B"); varsayılandan çıkarıldı.
+Bilgi hataları istemden bağımsız sürüyor: "en büyük gezegen Güneş'tir", ampul için Isaac Newton.
+Önbellek işe yaramadı: sistem istemi her istekte baştan okundu. Gemma 3'ün kayan pencereli
+dikkatinden (SWA) olabilir; `--swa-full` ölçülmedi. Qwen3-1.7B ile aynı soru seti ölçülmedi.
+
 ## Summary (EN)
 
 Measured on the O1 (4x Cortex-A53, no dotprod), llama.cpp `f8437be`. Q4_0 with llama.cpp's repack is 2.9-3.1x

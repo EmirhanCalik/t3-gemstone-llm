@@ -31,18 +31,27 @@ Bütün hız ve bellek rakamları O1'de ölçüldü.
 gemma-3-1b, hız ile Türkçe kalitesi arasındaki denge noktası: Qwen3-0.6B daha hızlı ama Türkçesi
 bozuk, Qwen3-1.7B daha doğru ama yavaş ve belleğin çoğunu tutuyor.
 
-**Çalıştırma (O1'de)**
+**Kurulum (O1'de, ~30 dk)**
+
+Adım adım rehber, model indirme adresleri, açılışta başlatma ve sorun giderme:
+**[docs/kurulum.md](docs/kurulum.md)**. Kısaca:
 
 ```bash
-# llama.cpp'yi derle (A53 için -mcpu=native, ~20 dk)
-cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF
-cmake --build llama.cpp/build -j3 --target llama-server llama-bench llama-completion
+# 1. llama.cpp'yi derle (~20 dk)
+git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && git -C ~/llama.cpp checkout f8437be
+cmake -S ~/llama.cpp -B ~/llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF
+cmake --build ~/llama.cpp/build -j3 --target llama-server llama-bench llama-completion
 
-# Sohbeti ağa aç: http://<kartın adresi>:8080
+# 2. Modeli indir (722 MB)
+mkdir -p ~/models && curl -L -o ~/models/gemma-3-1b-it-Q4_0.gguf \
+  https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_0.gguf
+
+# 3. Sohbeti ağa aç, sonra aynı ağdan http://<kartın adresi>:8080
 scripts/o1_serve.sh ~/models/gemma-3-1b-it-Q4_0.gguf
 ```
 
-Sunucuda kimlik doğrulama yok; yalnızca güvendiğin bir ağda aç.
+Sunucuda kimlik doğrulama yok; yalnızca güvendiğin bir ağda aç. Kart yük altında 80 °C'yi geçiyor,
+soğutucu ve fan önerilir.
 
 **Ölçüm araçları (O1'de)**
 
@@ -84,7 +93,9 @@ plain language. Every speed and memory figure was measured on the O1.
 | Qwen3-0.6B-Q4_0 (fastest) | 26.2 tok/s | 6.9 tok/s | 688 MB |
 | Qwen3-1.7B-Q4_0 (most accurate) | 8.6 tok/s | 3.0 tok/s | 1837 MB |
 
-Run `scripts/o1_serve.sh` on the board and open `http://<board address>:8080`. The server has no
+Setup takes about 30 minutes: build llama.cpp, download a model, run `scripts/o1_serve.sh` on the board
+and open `http://<board address>:8080`. Step by step, with model sources, start-on-boot and
+troubleshooting: [docs/kurulum.md](docs/kurulum.md#english). The server has no
 authentication; only expose it on a network you trust. Checks: `bash scripts/verify.sh` (ruff + pytest)
 and `cd web && npm ci && npx playwright test` (UI end-to-end tests against a mocked server).
 

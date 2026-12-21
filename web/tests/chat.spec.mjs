@@ -284,3 +284,34 @@ test("{model} in the system prompt becomes the served model name", async ({ page
   await expect(page.locator(".answer")).toHaveText("Merhaba!");
   expect(requests[0].messages[0].content).toBe("Modelin Qwen3-0.6B-Q4_0.");
 });
+
+test("a long history is trimmed from the oldest turn, then kept stable", async ({ page }) => {
+  const long = "x".repeat(1000);
+  const saved = [];
+  for (let i = 1; i <= 3; i++) {
+    saved.push({ role: "user", content: `soru ${i} ${long}` });
+    saved.push({ role: "assistant", content: `cevap ${i} ${long}` });
+  }
+  await page.addInitScript((h) => {
+    if (!localStorage.getItem("t3llm.chat")) localStorage.setItem("t3llm.chat", JSON.stringify(h));
+  }, saved);
+  const requests = await mockServer(page, { reply: (n) => [`yeni ${n}`] });
+  await open(page);
+  const input = page.getByRole("textbox", { name: "Mesaj" });
+
+  await input.fill("dördüncü");
+  await input.press("Enter");
+  await expect(page.locator(".answer").last()).toHaveText("yeni 1");
+  const first = requests[0].messages.filter((m) => m.role !== "system");
+  expect(first[0].role).toBe("user");
+  expect(first[0].content.startsWith("soru 3")).toBe(true);
+  expect(first.at(-1).content).toBe("dördüncü");
+
+  await input.fill("beşinci");
+  await input.press("Enter");
+  await expect(page.locator(".answer").last()).toHaveText("yeni 2");
+  const second = requests[1].messages.filter((m) => m.role !== "system");
+  expect(second[0].content.startsWith("soru 3")).toBe(true);
+  expect(second.slice(0, first.length)).toEqual([...first.slice(0, -1), first.at(-1)]);
+  await expect(page.locator(".user")).toHaveCount(5);
+});

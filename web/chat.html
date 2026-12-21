@@ -486,6 +486,23 @@ const thread = $("thread"), scroller = $("scroll"), input = $("input"), sendBtn 
 const GEM = '<svg class="avatar" aria-hidden="true"><use href="#gem"/></svg>';
 const history = loadJson(CHAT, []); // [{ role, content, stats? }]
 let controller = null;
+
+/* The board reads the prompt at ~16 tokens/s, so a long history costs seconds before the first
+   token, and past the context size the server refuses the request. Once the history sent passes
+   HISTORY_MAX characters, the oldest turns are dropped until it is under HISTORY_KEEP. Trimming in
+   one jump rather than every turn keeps the prompt prefix stable, so the server's prompt cache
+   still hits on the turns in between. */
+const HISTORY_MAX = 6000, HISTORY_KEEP = 2500;
+let contextStart = 0;
+function contextMessages() {
+  const size = (from) => history.slice(from).reduce((n, m) => n + m.content.length, 0);
+  if (contextStart > history.length - 1) contextStart = 0;
+  if (size(contextStart) > HISTORY_MAX) {
+    while (contextStart < history.length - 1 && size(contextStart) > HISTORY_KEEP) contextStart++;
+    while (contextStart < history.length - 1 && history[contextStart].role !== "user") contextStart++;
+  }
+  return history.slice(contextStart);
+}
 const serverInfo = { model: null, ctx: null };
 
 function setDevice(state, html) {
@@ -641,7 +658,7 @@ async function ask() {
 
   const messages = [];
   if (settings.system.trim()) messages.push({ role: "system", content: systemPrompt() });
-  for (const m of history) messages.push({ role: m.role, content: m.content });
+  for (const m of contextMessages()) messages.push({ role: m.role, content: m.content });
 
   controller = new AbortController();
   setBusy(true); refreshRegen();
@@ -787,6 +804,7 @@ thread.addEventListener("click", (e) => {
 $("new-chat").addEventListener("click", () => {
   if (controller) controller.abort();
   history.length = 0;
+  contextStart = 0;
   saveChat();
   showEmpty();
   input.focus();
